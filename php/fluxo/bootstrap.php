@@ -67,12 +67,31 @@ function fx_pdo(): PDO
         return $pdo;
     }
     $db = fx_config()['db'];
-    $pdo = new PDO(
-        sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $db['host'], $db['port'], $db['database']),
-        $db['username'],
-        $db['password'],
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
-    );
+    // A hospedagem recusa por alguns instantes novas conexoes quando chegam muitas em sequencia
+    // ("[2002] Operation not permitted"). Erros de conexao passageiros: tenta de novo com pausas curtas
+    // e, se nao der, responde 503 "busy" (o app tenta de novo sozinho) em vez de um erro generico.
+    $delays = [0, 250, 600, 1200, 2000];
+    foreach ($delays as $i => $ms) {
+        usleep($ms * 1000);
+        try {
+            $pdo = new PDO(
+                sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $db['host'], $db['port'], $db['database']),
+                $db['username'],
+                $db['password'],
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+            );
+            break;
+        } catch (PDOException $e) {
+            $transient = preg_match('/\[(2002|2003|2006|2013|1040|1203|1226)\]|\b(1040|1203|1226)\b/', $e->getMessage()) === 1;
+            if (!$transient) {
+                throw $e;
+            }
+            if ($i === count($delays) - 1) {
+                error_log('fluxo db: conexao recusada apos ' . count($delays) . ' tentativas: ' . $e->getMessage());
+                throw new FxHttpException('busy', 503);
+            }
+        }
+    }
     $pdo->exec("SET time_zone = '+00:00'");
     // So em testes locais (config.local.php): imita o banco da Hostinger (collation_connection utf8mb4_unicode_ci).
     if (is_string($init = fx_config()['db_init'] ?? null) && $init !== '') {

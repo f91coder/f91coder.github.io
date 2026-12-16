@@ -43,13 +43,20 @@ export async function api(action, body, params = {}) {
   const opts = { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: {} };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   let res;
-  try {
-    res = await fetch(`${API}?${qs}`, opts);
-  } catch {
-    throw new ApiError('network', 0, {});
-  }
   let data = {};
-  try { data = await res.json(); } catch { data = {}; }
+  // "busy" (503): o servidor recusou a conexao com o banco antes de fazer qualquer coisa, entao repetir e seguro
+  // inclusive em POST. Tenta de novo algumas vezes com pausas crescentes antes de mostrar erro.
+  for (const wait of [0, 2000, 5000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      res = await fetch(`${API}?${qs}`, opts);
+    } catch {
+      throw new ApiError('network', 0, {});
+    }
+    data = {};
+    try { data = await res.json(); } catch { data = {}; }
+    if (!(res.status === 503 && data.error === 'busy')) break;
+  }
   if (!res.ok) {
     const err = new ApiError(data.error || 'server_error', res.status, data);
     if (res.status === 401 && action !== 'login' && action !== 'me') emit('unauthorized');
@@ -60,6 +67,7 @@ export async function api(action, body, params = {}) {
 
 const ERRORS = {
   network: 'Sem conexão. Verifique a internet e tente de novo.',
+  busy: 'O servidor está sobrecarregado agora. Tente de novo em alguns segundos.',
   invalid_credentials: 'E-mail ou senha incorretos.',
   email_taken: 'Já existe uma conta com este e-mail. Entre ou redefina a senha.',
   invalid_email: 'Digite um e-mail válido.',

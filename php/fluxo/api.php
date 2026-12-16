@@ -111,6 +111,9 @@ try {
             $payload[$k] = $v;
         }
     }
+    if ($e->status === 503) {
+        header('Retry-After: 3');
+    }
     fx_json($payload, $e->status);
 } catch (Throwable $e) {
     error_log('fluxo api [' . $action . ']: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
