@@ -2,17 +2,17 @@
 declare(strict_types=1);
 
 /**
- * Configuracao do Fluxo (controle financeiro pessoal).
+ * Configuracao do Fluxo91 (controle financeiro pessoal).
  *
  * Banco: o mesmo do FPV/Quosheets (tabelas com prefixo fx_). As credenciais vem de php/fpv/config.php, que no
  * servidor ja le php/fpv/config.local.php. Chaves de API (Anthropic, bot do Telegram) ficam criptografadas em
- * fx_settings e sao coladas no painel /fluxo/app/admin. config.local.php (gitignored) so serve para dev/testes.
+ * fx_settings e sao coladas no painel /fluxo91/app/admin. config.local.php (gitignored) so serve para dev/testes.
  */
 
 $fpv = require __DIR__ . '/../fpv/config.php';
 
 $config = [
-    'app_name' => 'Fluxo',
+    'app_name' => 'Fluxo91',
     'db' => [
         'host' => $fpv['host'],
         'port' => $fpv['port'],
@@ -24,7 +24,7 @@ $config = [
     // no config.local.php do servidor). Se a senha do banco mudar, as chaves coladas no admin precisam ser coladas de novo.
     'secret' => hash('sha256', 'fluxo|' . ($fpv['ip_hash_pepper'] ?? '') . '|' . ($fpv['password'] ?? '')),
     'site_url' => 'https://www.f91.tech',
-    'base_path' => '/fluxo',
+    'base_path' => '/fluxo91',
     // Contas com estes e-mails (sha256 do e-mail em minusculas), depois de verificadas, administram o produto.
     'admin_email_hashes' => [
         '0c382d500b71b4ea895141d3230a7926259a9c0930a21bf4d73b6c7912448d46',

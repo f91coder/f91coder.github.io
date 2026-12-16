@@ -1,0 +1,24 @@
+{
+  "name": "Fluxo91 — finanças pessoais",
+  "short_name": "Fluxo91",
+  "description": "Extratos, cartões, faturas e lembretes de vencimento em um só lugar.",
+  "lang": "pt-BR",
+  "id": "/fluxo91/app/",
+  "start_url": "/fluxo91/app/",
+  "scope": "/fluxo91/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F6F3",
+  "theme_color": "#F6F6F3",
+  "icons": [
+    { "src": "/fluxo91/assets/img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/fluxo91/assets/img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/fluxo91/assets/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/fluxo91/assets/img/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Novo lançamento", "url": "/fluxo91/app/lancamentos?novo=1" },
+    { "name": "Importar extrato", "url": "/fluxo91/app/importar" },
+    { "name": "Agenda", "url": "/fluxo91/app/agenda" }
+  ]
+}

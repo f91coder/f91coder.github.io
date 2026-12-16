@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Nucleo do backend do Fluxo: conexao, schema automatico, sessoes, limites de tentativa, configuracoes
+ * Nucleo do backend do Fluxo91: conexao, schema automatico, sessoes, limites de tentativa, configuracoes
  * criptografadas, espacos (compartilhamento) e utilitarios de dinheiro/data.
  *
  * Dinheiro trafega na API em centavos (inteiros) e fica no banco como DECIMAL(14,2).
@@ -477,7 +477,7 @@ function fx_setting_set(PDO $pdo, string $name, string $value, bool $secret = fa
 }
 
 /**
- * Chave da Anthropic: a colada no admin do Fluxo; se nao houver, reaproveita a do Quosheets (mesmo dono, mesmo banco),
+ * Chave da Anthropic: a colada no admin do Fluxo91; se nao houver, reaproveita a do Quosheets (mesmo dono, mesmo banco),
  * abrindo-a com o segredo do Quosheets. Assim o dono nao precisa colar a mesma chave duas vezes.
  * @return array{key: string, source: string}
  */

@@ -527,7 +527,7 @@ function fx_action_export(PDO $pdo): never
         $accName = array_column($accounts, 'name', 'id');
         $catName = array_column($categories, 'name', 'id');
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="fluxo-' . $slug . '-' . $stamp . '.csv"');
+        header('Content-Disposition: attachment; filename="fluxo91-' . $slug . '-' . $stamp . '.csv"');
         $out = fopen('php://output', 'wb');
         fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['Data', 'Descrição', 'Valor', 'Tipo', 'Conta', 'Conta destino', 'Categoria', 'Situação', 'Fatura', 'Parcela', 'Observações'], ';');
@@ -558,13 +558,13 @@ function fx_action_export(PDO $pdo): never
         'recurring' => array_map('fx_recurring_payload', $rec->fetchAll()),
     ];
     header('Content-Type: application/json; charset=utf-8');
-    header('Content-Disposition: attachment; filename="fluxo-' . $slug . '-' . $stamp . '.json"');
+    header('Content-Disposition: attachment; filename="fluxo91-' . $slug . '-' . $stamp . '.json"');
     echo json_encode($backup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     exit;
 }
 
 /**
- * Restaura um backup JSON do Fluxo no espaco atual, juntando por nome: contas e categorias com o mesmo nome sao
+ * Restaura um backup JSON do Fluxo91 no espaco atual, juntando por nome: contas e categorias com o mesmo nome sao
  * reaproveitadas; lancamentos identicos (mesma conta, data, valor e descricao) nao sao duplicados.
  */
 function fx_action_restore_backup(PDO $pdo): array

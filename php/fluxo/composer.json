@@ -1,6 +1,6 @@
 {
     "name": "f91/fluxo",
-    "description": "Fluxo backend dependencies (Anthropic PHP SDK + PSR-18 HTTP client).",
+    "description": "Fluxo91 backend dependencies (Anthropic PHP SDK + PSR-18 HTTP client).",
     "type": "project",
     "require": {
         "php": ">=8.2",

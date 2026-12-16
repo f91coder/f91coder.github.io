@@ -116,7 +116,7 @@ function fx_action_telegram_unlink(PDO $pdo): array
 {
     $user = fx_require_user($pdo);
     if ($user['telegram_chat_id']) {
-        fx_tg_send($pdo, (string) $user['telegram_chat_id'], 'Lembretes do Fluxo desativados neste chat.');
+        fx_tg_send($pdo, (string) $user['telegram_chat_id'], 'Lembretes do Fluxo91 desativados neste chat.');
     }
     $pdo->prepare('UPDATE fx_users SET telegram_chat_id = NULL, telegram_username = NULL, telegram_code = NULL WHERE id = :id')->execute(['id' => $user['id']]);
     return fx_me_payload($pdo, $user);
@@ -144,17 +144,17 @@ function fx_telegram_webhook(PDO $pdo, array $update): void
                 $pdo->prepare('UPDATE fx_users SET telegram_chat_id = NULL WHERE telegram_chat_id = :c')->execute(['c' => $chatId]);
                 $pdo->prepare('UPDATE fx_users SET telegram_chat_id = :c, telegram_username = :u, telegram_code = NULL, notify_telegram = 1 WHERE id = :id')
                     ->execute(['c' => $chatId, 'u' => mb_substr((string) ($msg['from']['username'] ?? ''), 0, 64) ?: null, 'id' => $user['id']]);
-                fx_tg_send($pdo, $chatId, '✅ <b>Pronto, ' . htmlspecialchars((string) $user['name']) . "!</b>\nVocê vai receber aqui os lembretes de vencimento do Fluxo.\n\nComandos: /proximos · /desconectar");
+                fx_tg_send($pdo, $chatId, '✅ <b>Pronto, ' . htmlspecialchars((string) $user['name']) . "!</b>\nVocê vai receber aqui os lembretes de vencimento do Fluxo91.\n\nComandos: /proximos · /desconectar");
                 return;
             }
-            fx_tg_send($pdo, $chatId, 'Esse link expirou. Gere um novo em Configurações › Notificações, no Fluxo.');
+            fx_tg_send($pdo, $chatId, 'Esse link expirou. Gere um novo em Configurações › Notificações, no Fluxo91.');
             return;
         }
-        fx_tg_send($pdo, $chatId, $linked ? 'Este chat já está conectado ao Fluxo. Use /proximos para ver os vencimentos.' : 'Para conectar, abra o Fluxo › Configurações › Notificações › Conectar Telegram.');
+        fx_tg_send($pdo, $chatId, $linked ? 'Este chat já está conectado ao Fluxo91. Use /proximos para ver os vencimentos.' : 'Para conectar, abra o Fluxo91 › Configurações › Notificações › Conectar Telegram.');
         return;
     }
     if (!$linked) {
-        fx_tg_send($pdo, $chatId, 'Este chat ainda não está conectado. Abra o Fluxo › Configurações › Notificações › Conectar Telegram.');
+        fx_tg_send($pdo, $chatId, 'Este chat ainda não está conectado. Abra o Fluxo91 › Configurações › Notificações › Conectar Telegram.');
         return;
     }
     if (str_starts_with($text, '/desconectar')) {
@@ -174,7 +174,7 @@ function fx_telegram_webhook(PDO $pdo, array $update): void
         fx_tg_send($pdo, $chatId, $lines ? "<b>Próximos vencimentos</b>\n" . implode("\n", $lines) : 'Nada vencendo nos próximos 15 dias. 🎉');
         return;
     }
-    fx_tg_send($pdo, $chatId, "Comandos do Fluxo:\n/proximos — vencimentos dos próximos dias\n/desconectar — parar os lembretes aqui");
+    fx_tg_send($pdo, $chatId, "Comandos do Fluxo91:\n/proximos — vencimentos dos próximos dias\n/desconectar — parar os lembretes aqui");
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -294,7 +294,7 @@ function fx_deliver_reminders(PDO $pdo): int
             $ok = true;
             if ((int) $u['notify_telegram'] === 1 && $u['telegram_chat_id']) {
                 $lines = array_map(static fn(array $n): string => '• <b>' . htmlspecialchars((string) $n['title']) . '</b> — ' . htmlspecialchars((string) $n['body']), $tgItems);
-                $ok = fx_tg_send($pdo, (string) $u['telegram_chat_id'], "🔔 <b>Lembretes do Fluxo</b>\n" . implode("\n", $lines));
+                $ok = fx_tg_send($pdo, (string) $u['telegram_chat_id'], "🔔 <b>Lembretes do Fluxo91</b>\n" . implode("\n", $lines));
                 $sent += $ok ? 1 : 0;
             }
             if ($ok) {

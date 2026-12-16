@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * API do Fluxo: /php/fluxo/api.php?action=<nome>. JSON na entrada e na saida; valores em centavos.
+ * API do Fluxo91: /php/fluxo/api.php?action=<nome>. JSON na entrada e na saida; valores em centavos.
  * Escritas (POST) exigem a mesma origem (CSRF) e sessao valida, exceto as de cadastro/login.
  */
 

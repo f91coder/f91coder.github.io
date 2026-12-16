@@ -1,4 +1,4 @@
-name: Fluxo - rotina dos lembretes
+name: Fluxo91 - rotina dos lembretes
 
 # Gera as contas fixas previstas e envia os lembretes de vencimento (app, e-mail e Telegram).
 # A rotina é idempotente e roda no máximo uma vez a cada 4 minutos, então atrasos ou

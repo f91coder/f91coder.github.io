@@ -118,13 +118,13 @@ function fx_action_admin_test(PDO $pdo): array
     $user = fx_require_admin($pdo);
     $result = ['email' => false, 'telegram' => null];
     try {
-        fx_send_reminder_email((string) $user['email'], (string) $user['name'], [['title' => 'Teste de lembrete', 'body' => 'Se você recebeu isto, os e-mails do Fluxo estão funcionando.']], fx_url('app'));
+        fx_send_reminder_email((string) $user['email'], (string) $user['name'], [['title' => 'Teste de lembrete', 'body' => 'Se você recebeu isto, os e-mails do Fluxo91 estão funcionando.']], fx_url('app'));
         $result['email'] = true;
     } catch (Throwable $e) {
         error_log('fluxo admin test mail: ' . $e->getMessage());
     }
     if ($user['telegram_chat_id']) {
-        $result['telegram'] = fx_tg_send($pdo, (string) $user['telegram_chat_id'], '🔔 <b>Teste de lembrete</b>' . "\nOs avisos do Fluxo pelo Telegram estão funcionando.");
+        $result['telegram'] = fx_tg_send($pdo, (string) $user['telegram_chat_id'], '🔔 <b>Teste de lembrete</b>' . "\nOs avisos do Fluxo91 pelo Telegram estão funcionando.");
     }
     return $result;
 }

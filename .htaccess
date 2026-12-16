@@ -31,12 +31,15 @@ Redirect 301 /f91_fpv_planner.html /fpv/planner
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^quosheets/(.+)$ quosheets/index.php?route=$1 [L,QSA]
 
-  # Fluxo (financas pessoais): /fluxo, /fluxo/app/..., /fluxo/privacidade
-  RewriteRule ^fluxo/?$ fluxo/index.php [L,QSA]
+  # Fluxo91 (financas pessoais): /fluxo91, /fluxo91/app/..., /fluxo91/privacidade
+  # O endereco antigo /fluxo/... redireciona para o novo.
+  RewriteRule ^fluxo(/.*)?$ /fluxo91$1 [R=301,L]
+
+  RewriteRule ^fluxo91/?$ fluxo91/index.php [L,QSA]
 
   RewriteCond %{REQUEST_FILENAME} -d
-  RewriteRule ^fluxo/.+ - [F]
+  RewriteRule ^fluxo91/.+ - [F]
 
   RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^fluxo/(.+)$ fluxo/index.php?route=$1 [L,QSA]
+  RewriteRule ^fluxo91/(.+)$ fluxo91/index.php?route=$1 [L,QSA]
 </IfModule>

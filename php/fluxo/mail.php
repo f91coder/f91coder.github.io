@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * E-mails do Fluxo (codigo de verificacao, redefinicao de senha, convite de compartilhamento e lembretes).
+ * E-mails do Fluxo91 (codigo de verificacao, redefinicao de senha, convite de compartilhamento e lembretes).
  * Usa o mesmo SMTP do site (php/mail-config.php + mail-config.local.php no servidor), remetente noreply@f91.tech.
  */
 
@@ -25,15 +25,15 @@ function fx_mail_layout(string $title, string $bodyHtml, string $bodyText, ?arra
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #E6E6E1;">'
         . '<tr><td style="padding:26px 32px 4px;font-family:Arial,Helvetica,sans-serif;">'
         . '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#C5E83A;margin-right:8px;vertical-align:middle;"></span>'
-        . '<span style="font-size:18px;font-weight:700;color:#0E0F0C;letter-spacing:-.02em;vertical-align:middle;">fluxo</span></td></tr>'
+        . '<span style="font-size:18px;font-weight:700;color:#0E0F0C;letter-spacing:-.02em;vertical-align:middle;">fluxo91</span></td></tr>'
         . '<tr><td style="padding:14px 32px 28px;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
         . '<tr><td style="font-size:19px;font-weight:700;color:#0E0F0C;padding-bottom:10px;letter-spacing:-.01em;">' . fx_mail_esc($title) . '</td></tr>'
         . '<tr><td style="font-size:14.5px;line-height:1.65;color:#4A4B46;">' . $bodyHtml . '</td></tr>' . $buttonHtml
         . '</table></td></tr>'
         . '<tr><td style="padding:16px 32px 22px;border-top:1px solid #F0F0EC;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#8A8B84;">'
-        . 'Fluxo · controle financeiro pessoal · f91.tech/fluxo</td></tr>'
+        . 'Fluxo91 · controle financeiro pessoal · f91.tech/fluxo91</td></tr>'
         . '</table></td></tr></table></body></html>';
-    $text = $title . "\n\n" . $bodyText . ($button ? "\n\n" . $button['label'] . ': ' . $button['url'] : '') . "\n\n--\nFluxo · f91.tech/fluxo";
+    $text = $title . "\n\n" . $bodyText . ($button ? "\n\n" . $button['label'] . ': ' . $button['url'] : '') . "\n\n--\nFluxo91 · f91.tech/fluxo91";
     return ['html' => $html, 'text' => $text];
 }
 
@@ -73,7 +73,7 @@ function fx_send_mail(string $toEmail, string $toName, string $subject, array $c
         $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
     }
     $mail->CharSet = 'UTF-8';
-    $mail->setFrom($mailConfig['from_email'], 'Fluxo');
+    $mail->setFrom($mailConfig['from_email'], 'Fluxo91');
     $mail->addAddress($toEmail, $toName);
     $mail->isHTML(true);
     $mail->Subject = $subject;
@@ -89,23 +89,23 @@ function fx_send_code_email(string $email, string $name, string $code): void
         . fx_mail_esc($code) . '</div>';
     $content = fx_mail_layout(
         'Seu código de verificação',
-        '<p style="margin:0;">' . fx_mail_esc($hello) . ' Use o código abaixo para confirmar seu e-mail no Fluxo.</p>' . $codeHtml
+        '<p style="margin:0;">' . fx_mail_esc($hello) . ' Use o código abaixo para confirmar seu e-mail no Fluxo91.</p>' . $codeHtml
         . '<p style="margin:0;font-size:13px;color:#8A8B84;">O código vale por 30 minutos. Se você não criou uma conta, ignore este e-mail.</p>',
-        $hello . " Use o código abaixo para confirmar seu e-mail no Fluxo.\n\n" . $code . "\n\nO código vale por 30 minutos."
+        $hello . " Use o código abaixo para confirmar seu e-mail no Fluxo91.\n\n" . $code . "\n\nO código vale por 30 minutos."
     );
-    fx_send_mail($email, $name, $code . ' é seu código do Fluxo', $content);
+    fx_send_mail($email, $name, $code . ' é seu código do Fluxo91', $content);
 }
 
 function fx_send_reset_email(string $email, string $name, string $url): void
 {
     $content = fx_mail_layout(
         'Redefinir sua senha',
-        '<p style="margin:0 0 6px;">Recebemos um pedido para redefinir a senha da sua conta no Fluxo. O link vale por 1 hora.</p>'
+        '<p style="margin:0 0 6px;">Recebemos um pedido para redefinir a senha da sua conta no Fluxo91. O link vale por 1 hora.</p>'
         . '<p style="margin:0;font-size:13px;color:#8A8B84;">Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>',
-        "Recebemos um pedido para redefinir a senha da sua conta no Fluxo. O link vale por 1 hora.",
+        "Recebemos um pedido para redefinir a senha da sua conta no Fluxo91. O link vale por 1 hora.",
         ['url' => $url, 'label' => 'Criar nova senha']
     );
-    fx_send_mail($email, $name, 'Redefinir sua senha do Fluxo', $content);
+    fx_send_mail($email, $name, 'Redefinir sua senha do Fluxo91', $content);
 }
 
 function fx_send_invite_email(string $email, string $inviterName, string $spaceName, string $roleLabel, string $url): void
@@ -113,13 +113,13 @@ function fx_send_invite_email(string $email, string $inviterName, string $spaceN
     $who = $inviterName !== '' ? $inviterName : 'Alguém';
     $content = fx_mail_layout(
         $who . ' quer compartilhar as finanças com você',
-        '<p style="margin:0;">' . fx_mail_esc($who) . ' convidou você para o espaço <strong>' . fx_mail_esc($spaceName) . '</strong> no Fluxo, como '
+        '<p style="margin:0;">' . fx_mail_esc($who) . ' convidou você para o espaço <strong>' . fx_mail_esc($spaceName) . '</strong> no Fluxo91, como '
         . fx_mail_esc($roleLabel) . '. Lá vocês acompanham juntos contas, cartões e lançamentos.</p>'
         . '<p style="margin:12px 0 0;font-size:13px;color:#8A8B84;">O convite vale por 14 dias. Se você ainda não tem conta, é só criar uma com este e-mail.</p>',
-        $who . ' convidou você para o espaço "' . $spaceName . '" no Fluxo, como ' . $roleLabel . '. O convite vale por 14 dias.',
+        $who . ' convidou você para o espaço "' . $spaceName . '" no Fluxo91, como ' . $roleLabel . '. O convite vale por 14 dias.',
         ['url' => $url, 'label' => 'Aceitar convite']
     );
-    fx_send_mail($email, '', $who . ' convidou você para o Fluxo', $content);
+    fx_send_mail($email, '', $who . ' convidou você para o Fluxo91', $content);
 }
 
 /** @param list<array{title: string, body: string}> $items */
@@ -139,7 +139,7 @@ function fx_send_reminder_email(string $email, string $name, array $items, strin
         '<p style="margin:0 0 6px;">' . fx_mail_esc($name !== '' ? 'Olá, ' . $name . '.' : 'Olá.') . ' Estes vencimentos estão chegando:</p>'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' . $listHtml . '</table>',
         "Estes vencimentos estão chegando:\n\n" . $listText,
-        ['url' => $url, 'label' => 'Abrir o Fluxo']
+        ['url' => $url, 'label' => 'Abrir o Fluxo91']
     );
     fx_send_mail($email, $name, $count === 1 ? 'Lembrete: ' . $items[0]['title'] : 'Lembrete: ' . $count . ' vencimentos chegando', $content);
 }
