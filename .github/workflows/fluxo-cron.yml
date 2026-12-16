@@ -1,0 +1,24 @@
+name: Fluxo - rotina dos lembretes
+
+# Gera as contas fixas previstas e envia os lembretes de vencimento (app, e-mail e Telegram).
+# A rotina é idempotente e roda no máximo uma vez a cada 4 minutos, então atrasos ou
+# execuções repetidas do agendamento do GitHub não causam avisos duplicados.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fluxo-cron
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Rodar a rotina
+        run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 150 \
+            -H 'User-Agent: f91-fluxo-cron' \
+            https://www.f91.tech/php/fluxo/cron.php

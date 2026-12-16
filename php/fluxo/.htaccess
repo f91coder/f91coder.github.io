@@ -1,0 +1,12 @@
+# Fluxo backend: so os pontos de entrada sao publicos (API, rotina de lembretes e webhook do Telegram).
+# Modulos internos, config e vendor/ nunca sao servidos diretamente.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(api|cron|telegram)\.php$ - [L]
+  RewriteRule ^ - [F]
+</IfModule>
+<IfModule mod_authz_core.c>
+  <FilesMatch "^(?!(api|cron|telegram)\.php$).*">
+    Require all denied
+  </FilesMatch>
+</IfModule>

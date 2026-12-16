@@ -47,3 +47,7 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Fluxo: config local e dependencias (o deploy roda composer install)
+php/fluxo/config.local.php
+php/fluxo/vendor/

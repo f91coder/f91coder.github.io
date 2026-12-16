@@ -1,3 +1,7 @@
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
 <IfModule mod_headers.c>
   <FilesMatch "\.(css|js)$">
     Header set Cache-Control "no-cache, must-revalidate"
@@ -26,4 +30,13 @@ Redirect 301 /f91_fpv_planner.html /fpv/planner
 
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^quosheets/(.+)$ quosheets/index.php?route=$1 [L,QSA]
+
+  # Fluxo (financas pessoais): /fluxo, /fluxo/app/..., /fluxo/privacidade
+  RewriteRule ^fluxo/?$ fluxo/index.php [L,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^fluxo/.+ - [F]
+
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^fluxo/(.+)$ fluxo/index.php?route=$1 [L,QSA]
 </IfModule>

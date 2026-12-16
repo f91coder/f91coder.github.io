@@ -26,6 +26,9 @@ jobs:
       - name: Install Quosheets dependencies (Anthropic PHP SDK)
         run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --working-dir=php/quosheets
 
+      - name: Install Fluxo dependencies (Anthropic PHP SDK)
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --working-dir=php/fluxo
+
       - name: Deploy via rsync over SSH
         uses: burnett01/rsync-deployments@7.0.1
         with:
