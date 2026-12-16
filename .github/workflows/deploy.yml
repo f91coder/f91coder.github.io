@@ -29,22 +29,28 @@ jobs:
       - name: Install Fluxo91 dependencies (Anthropic PHP SDK)
         run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --working-dir=php/fluxo
 
+      # rsync direto (o runner ja tem rsync e ssh). A action burnett01/rsync-deployments passou a falhar
+      # ao montar a propria imagem Docker (16/12/2026), o que derrubava todo deploy.
       - name: Deploy via rsync over SSH
-        uses: burnett01/rsync-deployments@7.0.1
-        with:
-          switches: >-
-            -avzr --delete
-            --exclude='.git*'
-            --exclude='.github'
-            --exclude='node_modules'
-            --exclude='.env'
-            --exclude='.env.*'
-            --exclude='README.md'
-            --exclude='*.local.php'
-            --exclude='img/fpv-uploads/*'
-          path: ./
-          remote_path: ${{ secrets.SSH_TARGET_PATH }}
-          remote_host: ${{ secrets.SSH_HOST }}
-          remote_port: ${{ secrets.SSH_PORT }}
-          remote_user: ${{ secrets.SSH_USER }}
-          remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_TARGET_PATH: ${{ secrets.SSH_TARGET_PATH }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          rsync -avzr --delete \
+            --exclude='.git*' \
+            --exclude='.github' \
+            --exclude='node_modules' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='README.md' \
+            --exclude='*.local.php' \
+            --exclude='img/fpv-uploads/*' \
+            -e "ssh -p ${SSH_PORT:-22} -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes" \
+            ./ "$SSH_USER@$SSH_HOST:$SSH_TARGET_PATH"
+          rm -f ~/.ssh/deploy_key
