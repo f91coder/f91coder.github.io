@@ -65,4 +65,31 @@ if (($_GET['mode'] ?? '') === 'telegram' && $_SERVER['REQUEST_METHOD'] === 'POST
     fx_json(['ok' => true, 'bot' => $me['result']['username'] ?? null, 'webhook' => $info['result']['url'] ?? null, 'pending' => $info['result']['pending_update_count'] ?? null]);
 }
 
+if (($_GET['mode'] ?? '') === 'hash') {
+    // Hash (sha256 do e-mail em minusculas) de uma conta, para entrar na lista de administradores do config.
+    $stmt = $pdo->prepare('SELECT email FROM fx_users WHERE id = :id AND email_verified_at IS NOT NULL');
+    $stmt->execute(['id' => (int) ($_GET['id'] ?? 0)]);
+    $email = $stmt->fetchColumn();
+    fx_json(['hash' => is_string($email) ? hash('sha256', strtolower($email)) : null]);
+}
+
+if (($_GET['mode'] ?? '') === 'cleanup' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Apaga so as contas que sobraram do teste automatizado em producao (smoke...@f91.tech) e os espacos so delas.
+    $removed = 0;
+    foreach ($pdo->query("SELECT id, email FROM fx_users WHERE email LIKE 'smoke%@f91.tech'")->fetchAll() as $u) {
+        $stmt = $pdo->prepare('SELECT space_id FROM fx_members WHERE user_id = :u');
+        $stmt->execute(['u' => $u['id']]);
+        foreach ($stmt->fetchAll() as $m) {
+            $others = $pdo->prepare('SELECT COUNT(*) FROM fx_members WHERE space_id = :s AND user_id <> :u');
+            $others->execute(['s' => $m['space_id'], 'u' => $u['id']]);
+            if ((int) $others->fetchColumn() === 0) {
+                $pdo->prepare('DELETE FROM fx_spaces WHERE id = :s')->execute(['s' => $m['space_id']]);
+            }
+        }
+        $pdo->prepare('DELETE FROM fx_users WHERE id = :id')->execute(['id' => $u['id']]);
+        $removed++;
+    }
+    fx_json(['removed' => $removed]);
+}
+
 fx_json(['error' => 'unknown_mode'], 400);
