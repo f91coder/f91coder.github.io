@@ -2,11 +2,11 @@
 # Modulos internos, config e vendor/ nunca sao servidos diretamente.
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteRule ^(api|cron|telegram)\.php$ - [L]
+  RewriteRule ^(api|cron|telegram|smoke)\.php$ - [L]
   RewriteRule ^ - [F]
 </IfModule>
 <IfModule mod_authz_core.c>
-  <FilesMatch "^(?!(api|cron|telegram)\.php$).*">
+  <FilesMatch "^(?!(api|cron|telegram|smoke)\.php$).*">
     Require all denied
   </FilesMatch>
 </IfModule>
