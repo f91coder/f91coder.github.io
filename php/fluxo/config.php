@@ -29,6 +29,7 @@ $config = [
     'admin_email_hashes' => [
         '0c382d500b71b4ea895141d3230a7926259a9c0930a21bf4d73b6c7912448d46',
         'eab11c64542edd1b7e840ed1d9cafdfb63cd29e6e3c9753bd1a92991b85f163c',
+        '333e8b73c314e325b33cda7251678627a9150de2f867cce580c27dd5cc9d4532',
     ],
     // Destinos das chamadas externas (sobrescritos so em testes locais).
     'anthropic_base_url' => null,
