@@ -25,7 +25,7 @@ export async function render(page, { query }) {
       </div>
     </div>
     <div class="input-group" style="margin-bottom:12px">${ic('search')}<input class="input" type="search" data-q placeholder="Buscar por descrição ou observação" value="${f.q}"></div>
-    <div class="chips" data-kind-chips style="margin-bottom:14px">
+    <div class="chips scroll-x" data-kind-chips style="margin-bottom:14px">
       ${[['', 'Tudo'], ['expense', 'Despesas'], ['income', 'Receitas'], ['transfer', 'Transferências']].map(([k, l]) => h`<button class="chip" data-kind="${k}" aria-pressed="${f.kind === k}">${l}</button>`)}
       <button class="chip" data-status="pending" aria-pressed="${f.status === 'pending'}">${ic('calendar-clock', 'i-sm')}A pagar/receber</button>
     </div>
@@ -114,7 +114,7 @@ export async function render(page, { query }) {
     const s = openSheet({
       title: 'Mudar categoria',
       body: h`<p class="muted" style="margin:0 0 12px;font-size:14px">Vale para os lançamentos de ${kind === 'income' ? 'receita' : 'despesa'} selecionados. O Fluxo91 aprende e usa nas próximas importações.</p>
-        <div class="cat-grid">${state.categories.filter((c) => c.kind === kind && !c.archived).map((c) => h`<button class="cat-opt" data-c="${c.id}"><span class="tile" style="background:${tint(c.color, 16)};color:${c.color}">${ic(c.icon)}</span><span>${c.name}</span></button>`)}</div>`,
+        <div class="cat-grid">${state.categories.filter((c) => c.kind === kind && !c.archived).map((c) => h`<button class="cat-opt" data-c="${c.id}"><span class="tile tinted" style="--c:${c.color}">${ic(c.icon)}</span><span>${c.name}</span></button>`)}</div>`,
     });
     s.el.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) { s.close(); bulk('category', { category_id: +b.dataset.c }); } });
   }

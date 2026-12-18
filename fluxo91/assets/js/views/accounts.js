@@ -5,6 +5,7 @@ import {
   KIND_ACCOUNT, ACCOUNT_ICON, initials,
 } from '../core.js';
 import { openTxForm, txRow } from './txform.js';
+import { colorField, bindColorField, ccStyle } from '../color.js';
 
 export const BANKS = [
   ['nubank', 'Nubank', '#820AD1'], ['itau', 'Itaú', '#EC7000'], ['bradesco', 'Bradesco', '#CC092F'], ['bb', 'Banco do Brasil', '#2A4CA6'],
@@ -12,7 +13,6 @@ export const BANKS = [
   ['btg', 'BTG Pactual', '#0C2340'], ['picpay', 'PicPay', '#21C25E'], ['mercadopago', 'Mercado Pago', '#009EE3'], ['pagbank', 'PagBank', '#1BA357'],
   ['sicoob', 'Sicoob', '#00676B'], ['sicredi', 'Sicredi', '#3FA110'], ['xp', 'XP', '#1A1A1A'], ['neon', 'Neon', '#0087C8'], ['outro', 'Outro', '#6B6B70'],
 ];
-const COLORS = ['#820AD1', '#EC7000', '#CC092F', '#2A4CA6', '#005CA9', '#21C25E', '#0F766E', '#FF7A00', '#2B2B2B', '#B45309', '#7C3AED', '#DB2777'];
 export const bankName = (key) => BANKS.find((b) => b[0] === key)?.[1] || '';
 
 export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
@@ -22,12 +22,13 @@ export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
   const s = openSheet({
     title: editing ? 'Editar conta' : a.kind === 'credit_card' ? 'Novo cartão' : 'Nova conta',
     body: h`<div class="stack">
+      <div data-preview aria-hidden="true"></div>
       <div class="field"><label>Tipo</label><select class="select" data-k="kind">${Object.entries(KIND_ACCOUNT).map(([k, l]) => h`<option value="${k}" ${k === a.kind ? 'selected' : ''}>${l}</option>`)}</select></div>
       <div class="grid-2">
         <div class="field"><label>Banco</label><select class="select" data-k="institution"><option value="">—</option>${BANKS.map(([k, l]) => h`<option value="${k}" ${k === a.institution ? 'selected' : ''}>${l}</option>`)}</select></div>
         <div class="field"><label>Nome</label><input class="input" data-k="name" maxlength="60" value="${a.name || ''}" placeholder="Ex.: Nubank, Carteira"></div>
       </div>
-      <div class="field"><span class="label">Cor</span><div class="chips" data-colors>${COLORS.map((c) => h`<button type="button" class="chip" data-color="${c}" aria-label="${c}" aria-pressed="${c === a.color}" style="width:30px;padding:0;justify-content:center;background:${c};border-color:${c === a.color ? 'var(--text)' : 'transparent'};box-shadow:${c === a.color ? '0 0 0 2px var(--surface) inset' : 'none'}"></button>`)}</div></div>
+      ${colorField(a.color)}
       <div data-cash>
         <div class="field"><label>${editing ? 'Saldo inicial' : 'Saldo atual'}</label><input class="input num" data-k="initial" inputmode="decimal" value="${centsToInput(a.initial || 0)}">
           <span class="hint">${editing ? 'Valor antes dos lançamentos registrados. Para acertar o saldo de hoje, use “Ajustar saldo”.' : 'Quanto tem nesta conta hoje. Os lançamentos que você registrar a partir de agora mudam esse valor.'}</span></div>
@@ -52,29 +53,40 @@ export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
   const el = s.el;
   const val = (k) => el.querySelector(`[data-k="${k}"]`);
   let color = a.color;
+  const preview = el.querySelector('[data-preview]');
+  const paintPreview = () => {
+    const kind = val('kind').value;
+    const name = val('name').value.trim() || bankName(val('institution').value) || KIND_ACCOUNT[kind];
+    if (kind === 'credit_card') {
+      const limit = val('credit_limit').value.trim() ? parseMoney(val('credit_limit').value) : 0;
+      preview.innerHTML = String(h`<div class="cc-visual cc-mini" style="${ccStyle(color)}"><div class="cc-row"><span class="cc-name">${name}</span>${ic('credit-card')}</div>
+        <div class="cc-row"><span class="cc-dots">•••• ••••</span><span class="money num" style="font-size:13px;opacity:.85">${limit ? `Limite ${money(limit)}` : ''}</span></div></div>`);
+    } else {
+      const raw_ = val('initial').value.trim();
+      const cents = (raw_.startsWith('-') ? -1 : 1) * parseMoney(raw_);
+      preview.innerHTML = String(h`<div class="acct-preview uc" style="--c:${color}"><span class="tile tinted tile-lg" style="--c:${color}">${ic(ACCOUNT_ICON[kind] || 'wallet')}</span>
+        <span class="body"><b>${name}</b><small>${KIND_ACCOUNT[kind]}</small></span><span class="money num ${cents < 0 ? 'neg' : ''}">${money(cents)}</span></div>`);
+    }
+  };
   const sync = () => {
     const card = val('kind').value === 'credit_card';
     el.querySelector('[data-card]').hidden = !card;
     el.querySelector('[data-cash]').hidden = card;
+    paintPreview();
   };
+  const colors = bindColorField(el, (c) => { color = c; paintPreview(); });
   sync();
   val('kind').onchange = sync;
+  ['name', 'initial', 'credit_limit'].forEach((k) => val(k).addEventListener('input', paintPreview));
   val('institution').onchange = () => {
     const bank = BANKS.find((b) => b[0] === val('institution').value);
     if (!bank) return;
-    color = bank[2];
-    paintColors();
+    colors.set(bank[2]);
     if (!val('name').value.trim() || BANKS.some((b) => b[1] === val('name').value.trim() || `Cartão ${b[1]}` === val('name').value.trim())) {
       val('name').value = val('kind').value === 'credit_card' ? `Cartão ${bank[1]}` : bank[1];
     }
+    paintPreview();
   };
-  const paintColors = () => $$('[data-color]', el).forEach((b) => {
-    const on = b.dataset.color === color;
-    b.setAttribute('aria-pressed', String(on));
-    b.style.borderColor = on ? 'var(--text)' : 'transparent';
-    b.style.boxShadow = on ? '0 0 0 2px var(--surface) inset' : 'none';
-  });
-  el.querySelector('[data-colors]').onclick = (e) => { const b = e.target.closest('[data-color]'); if (b) { color = b.dataset.color; paintColors(); } };
   if (!editing) setTimeout(() => val('institution').focus(), 50);
   el.querySelector('[data-save]').onclick = (e) => busy(e.currentTarget, async () => {
     const kind = val('kind').value;
@@ -117,7 +129,7 @@ function adjustBalance(acc) {
 }
 
 function accountTile(a) {
-  return h`<span class="tile" style="background:${tint(a.color, 16)};color:${a.color}">${ic(ACCOUNT_ICON[a.kind] || 'wallet')}</span>`;
+  return h`<span class="tile tinted" style="--c:${a.color}">${ic(ACCOUNT_ICON[a.kind] || 'wallet')}</span>`;
 }
 
 export async function render(page, { params, query, navigate }) {
@@ -135,17 +147,32 @@ export async function render(page, { params, query, navigate }) {
     const total = active.filter((a) => a.kind !== 'credit_card' && a.in_total).reduce((s, a) => s + a.balance, 0);
     const invest = active.filter((a) => a.kind === 'investment').reduce((s, a) => s + a.balance, 0);
     const debt = active.filter((a) => a.kind === 'credit_card').reduce((s, a) => s + (a.invoice ? Math.max(0, a.invoice.total - a.invoice.paid) : 0), 0);
+    const openOf = (a) => (a.invoice ? Math.max(0, a.invoice.total - a.invoice.paid) : 0);
+    const acctCard = (a) => {
+      const isCard = a.kind === 'credit_card';
+      const pct = isCard
+        ? (a.credit_limit ? Math.min(100, Math.round((a.used / a.credit_limit) * 100)) : null)
+        : (total > 0 && a.in_total && a.balance > 0 ? Math.round((a.balance / total) * 100) : null);
+      const bank = bankName(a.institution);
+      const kindText = isCard ? (a.credit_limit ? `Limite ${money(a.credit_limit)}` : 'Cartão de crédito') : `${KIND_ACCOUNT[a.kind]}${bank && bank !== a.name ? ` · ${bank}` : ''}`;
+      const extras = [state.members.length > 1 && a.owner_user_id ? memberById(a.owner_user_id)?.name?.split(' ')[0] : null, !isCard && !a.in_total ? 'fora do total' : null].filter(Boolean);
+      return h`<a class="card acct-card uc" style="--c:${a.color}" href="${BASE}/app/${isCard ? 'cartoes' : 'contas'}/${a.id}" data-link>
+        <div class="top">${accountTile(a)}<div class="meta"><span class="name">${a.name}</span><span class="kind">${[kindText, ...extras].join(' · ')}</span></div></div>
+        <div class="bal money num ${!isCard && a.balance < 0 ? 'neg' : ''}">${money(isCard ? openOf(a) : a.balance)}${isCard ? h`<small>fatura atual</small>` : a.balance_all !== a.balance ? h`<small>com previstos: ${money(a.balance_all)}</small>` : ''}</div>
+        ${pct !== null
+          ? h`<div class="foot"><span class="bar ${isCard && pct > 85 ? 'hot' : ''}"><i style="width:${Math.max(2, pct)}%"></i></span><span>${isCard ? `${pct}% do limite` : `${pct}% do total`}</span></div>`
+          : h`<div class="foot"><span>${isCard ? 'Sem limite cadastrado' : a.in_total ? 'Sem saldo positivo' : 'Fora do saldo total'}</span></div>`}
+      </a>`;
+    };
+    const groupSum = (list) => (list[0]?.kind === 'credit_card' ? list.reduce((s, a) => s + openOf(a), 0) : list.reduce((s, a) => s + a.balance, 0));
     page.innerHTML = String(h`<div class="page-head"><div><h2>Contas</h2><p>Saldos atualizados com o que já foi pago.</p></div>
       <div class="actions">${canEdit() ? h`<button class="btn btn-primary" data-new>${ic('plus', 'i-sm')}Nova conta</button>` : ''}</div></div>
       ${active.length ? h`<div class="card hero-balance cols-3" style="margin-bottom:16px">
         <div><div class="kpi-label">Saldo total</div><div class="kpi">${moneyHtml(total)}</div></div>
         <div class="stat"><div class="kpi-label">Investimentos</div><div class="kpi kpi-sm">${moneyHtml(invest)}</div></div>
         <div class="stat"><div class="kpi-label">Faturas em aberto</div><div class="kpi kpi-sm">${moneyHtml(debt)}</div></div></div>` : ''}
-      ${active.length ? groups.filter(([, list]) => list.length).map(([title, list]) => h`<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>${title}</h3></div><div class="list" style="padding:6px 0 8px">
-        ${list.map((a) => h`<a class="list-row" href="${BASE}/app/${a.kind === 'credit_card' ? 'cartoes' : 'contas'}/${a.id}" data-link>${accountTile(a)}
-          <span class="body"><span class="title">${a.name}</span><span class="sub">${a.kind === 'credit_card' ? (a.credit_limit ? `Limite ${money(a.credit_limit)}` : 'Cartão de crédito') : KIND_ACCOUNT[a.kind]}${state.members.length > 1 && a.owner_user_id ? h`<i class="sep"></i>${memberById(a.owner_user_id)?.name?.split(' ')[0] || ''}` : ''}${!a.in_total && a.kind !== 'credit_card' ? raw('<i class="sep"></i>fora do total') : ''}</span></span>
-          <span class="amount ${a.kind !== 'credit_card' && a.balance < 0 ? 'neg' : ''}"><span class="money num">${a.kind === 'credit_card' ? money(a.invoice ? Math.max(0, a.invoice.total - a.invoice.paid) : 0) : money(a.balance)}</span>${a.kind === 'credit_card' ? raw('<small>fatura atual</small>') : ''}</span></a>`)}
-        </div></div>`)
+      ${active.length ? groups.filter(([, list]) => list.length).map(([title, list]) => h`<section class="acct-section"><h3>${title}<small class="money num">${list[0].kind === 'credit_card' ? `${money(groupSum(list))} em faturas` : money(groupSum(list))}</small></h3>
+        <div class="acct-grid">${list.map(acctCard)}</div></section>`)
         : h`<div class="card">${emptyState({ icon: 'wallet', title: 'Nenhuma conta ainda', text: 'Cadastre suas contas e cartões para acompanhar saldos e faturas.', action: canEdit() ? h`<button class="btn btn-primary" data-new>${ic('plus', 'i-sm')}Adicionar a primeira</button>` : '' })}</div>`}
       ${archived.length ? h`<details class="card" style="margin-top:6px"><summary class="card-pad faint" style="cursor:pointer;padding:14px 20px">Arquivadas (${archived.length})</summary><div class="list" style="padding:0 0 8px">
         ${archived.map((a) => h`<a class="list-row" href="${BASE}/app/contas/${a.id}" data-link>${accountTile(a)}<span class="body"><span class="title">${a.name}</span><span class="sub">${KIND_ACCOUNT[a.kind]}</span></span><span class="amount"><span class="money num">${money(a.balance)}</span></span></a>`)}</div></details>` : ''}`);
@@ -166,7 +193,7 @@ async function renderDetail(page, id, navigate) {
   if (acc0.kind === 'credit_card') { navigate(`cartoes/${id}`, { replace: true }); return; }
   const off = onChange((what) => { if (what === 'data') load(); });
 
-  page.innerHTML = String(h`<div class="page-head"><div style="display:flex;gap:12px;align-items:center"><a class="icon-btn" href="${BASE}/app/contas" data-link aria-label="Voltar">${ic('chevron-left')}</a><div><h2 data-name></h2><p data-kind></p></div></div>
+  page.innerHTML = String(h`<div class="page-head"><div style="display:flex;gap:12px;align-items:center"><a class="icon-btn" href="${BASE}/app/contas" data-link aria-label="Voltar">${ic('chevron-left')}</a><span data-tile></span><div><h2 data-name></h2><p data-kind></p></div></div>
       <div class="actions">${canEdit() ? h`<button class="btn" data-more aria-label="Mais ações">${ic('ellipsis')}</button><button class="btn btn-primary" data-add>${ic('plus', 'i-sm')}Lançamento</button>` : ''}</div></div>
     <div class="card hero-balance cols-3" style="margin-bottom:16px" data-head></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap"><div class="month-nav"><button data-prev aria-label="Mês anterior">${ic('chevron-left', 'i-sm')}</button><button class="label" data-cur></button><button data-next aria-label="Próximo mês">${ic('chevron-right', 'i-sm')}</button></div></div>
@@ -176,6 +203,7 @@ async function renderDetail(page, id, navigate) {
     const acc = accById(id);
     if (!acc) { navigate('contas', { replace: true }); return; }
     $('[data-name]', page).textContent = acc.name;
+    $('[data-tile]', page).innerHTML = String(h`<span class="tile tinted tile-lg" style="--c:${acc.color}">${ic(ACCOUNT_ICON[acc.kind] || 'wallet')}</span>`);
     $('[data-kind]', page).textContent = KIND_ACCOUNT[acc.kind] + (acc.archived ? ' · arquivada' : '');
     $('[data-cur]', page).textContent = monthLabel(month);
     try {

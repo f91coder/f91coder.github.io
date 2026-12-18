@@ -3,7 +3,7 @@ import {
   BASE, state, api, h, ic, raw, $, onChange, money, moneyHtml, monthLabel, addMonths, catById, accById, dueLabel, tint, toast,
   toastError, emptyState, loadSpace, emit, initials, KIND_ACCOUNT, ACCOUNT_ICON,
 } from '../core.js';
-import { donut, bars, area, attachTips } from '../charts.js';
+import { donut, bars, area, attachTips, attachLine } from '../charts.js';
 import { openTxForm, txRow } from './txform.js';
 
 export async function render(page) {
@@ -56,10 +56,20 @@ export async function render(page) {
     segs.forEach((s) => { s.tip = `${s.label} · ${money(s.value)} (${spent ? Math.round((s.value / spent) * 100) : 0}%)`; });
 
     const cards = accounts.filter((a) => a.kind === 'credit_card');
-    const monthsBars = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)).map((m) => {
+    let monthsBars = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)).map((m) => {
       const x = d.months.find((y) => y.month === m) || { income: 0, expense: 0 };
-      return { label: monthLabel(m, true).split(' ')[0], income: x.income, expense: x.expense, tip: `${monthLabel(m)} · entradas ${money(x.income)} · saídas ${money(x.expense)}` };
+      return { label: monthLabel(m, true).split(' ')[0], income: x.income, expense: x.expense, current: m === month, tip: `${monthLabel(m)} · entradas ${money(x.income)} · saídas ${money(x.expense)}` };
     });
+    // Meses vazios no comeco (conta nova) so ocupam espaco: mostra a partir do primeiro com movimento (minimo 3).
+    while (monthsBars.length > 3 && !monthsBars[0].income && !monthsBars[0].expense) monthsBars = monthsBars.slice(1);
+
+    // Saldo por conta: barra segmentada nas cores das contas (so saldos positivos) + legenda com links.
+    const mixAccounts = cash.filter((a) => a.balance !== 0).sort((a, b) => b.balance - a.balance);
+    const positive = mixAccounts.filter((a) => a.balance > 0).reduce((s, a) => s + a.balance, 0);
+    const mix = mixAccounts.length > 1 ? h`<div class="acct-mix">
+        <div class="mix-bar">${mixAccounts.filter((a) => a.balance > 0).map((a) => h`<i class="uc" style="--c:${a.color};flex:${a.balance / positive}" title="${a.name} · ${money(a.balance)}"></i>`)}</div>
+        <div class="mix-legend">${mixAccounts.map((a) => h`<a href="${BASE}/app/contas/${a.id}" data-link><i class="cdot" style="--c:${a.color}"></i>${a.name}<b class="money num ${a.balance < 0 ? 'neg' : ''}">${money(a.balance)}</b></a>`)}</div>
+      </div>` : '';
 
     dash.innerHTML = String(h`
       <section class="card span-12 hero-balance">
@@ -71,6 +81,7 @@ export async function render(page) {
           ${expDelta !== null ? h`<span class="delta ${expDelta > 0 ? 'down' : 'up'}">${ic(expDelta > 0 ? 'arrow-up' : 'arrow-down', 'i-sm')}${Math.abs(expDelta)}% vs ${monthLabel(addMonths(month, -1), true).split(' ')[0]}</span>` : raw('<small class="faint">no mês</small>')}</div>
         <div class="stat"><div class="kpi-label">Resultado</div><div class="kpi kpi-sm ${result < 0 ? 'neg' : ''}">${moneyHtml(result, { signed: true })}</div>
           ${d.totals.expense_pending ? h`<small class="faint">${moneyHtml(d.totals.expense_pending)} ainda a pagar</small>` : raw('<small class="faint">receitas − despesas</small>')}</div>
+        ${mix}
       </section>
 
       <section class="card span-7"><div class="card-head"><h3>Saldo ao longo do mês</h3><span class="faint" style="font-size:12.5px">inclui o que está previsto</span></div>
@@ -94,11 +105,13 @@ export async function render(page) {
         <div class="list" style="padding:6px 0 8px" data-recent>${d.recent.length ? d.recent.map((t) => txRow(t, { showDate: true })) : emptyState({ icon: 'list-ordered', title: 'Sem lançamentos ainda', text: 'Adicione o primeiro ou importe um extrato.' })}</div>
       </section>
 
-      <section class="card span-5"><div class="card-head"><h3>Entradas e saídas</h3><span class="faint" style="font-size:12.5px">6 meses</span></div>
-        <div class="chart-host" data-bars>${bars(monthsBars)}</div>
-        <div style="display:flex;gap:14px;padding:0 20px 16px;font-size:12.5px" class="muted"><span style="display:flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:3px;background:var(--pos)"></i>Entradas</span><span style="display:flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:3px;background:var(--text)"></i>Saídas</span></div>
+      <section class="card span-5 card-fill"><div class="card-head"><h3>Entradas e saídas</h3><span class="faint" style="font-size:12.5px">${monthsBars.length} meses</span></div>
+        <div class="chart-host grow" data-bars style="padding-top:16px">${bars(monthsBars, { fill: true })}</div>
+        <div class="chart-legend"><span><i style="background:var(--pos)"></i>Entradas</span><span><i style="background:var(--text)"></i>Saídas</span></div>
       </section>`);
-    ['[data-area]', '[data-bars]', '[data-donut]'].forEach((s) => { const host = $(s, dash); if (host) attachTips(host); });
+    ['[data-bars]', '[data-donut]'].forEach((s) => { const host = $(s, dash); if (host) attachTips(host); });
+    const areaHost = $('[data-area]', dash);
+    if (areaHost) attachLine(areaHost);
     dash.onclick = async (e) => {
       const row = e.target.closest('[data-tx]');
       const pay = e.target.closest('[data-pay]');
@@ -125,14 +138,14 @@ export async function render(page) {
     if (item.type === 'invoice') {
       const inv = item.invoice;
       const acc = accById(inv.account_id);
-      return h`<div class="list-row"><span class="tile" style="background:${tint(acc?.color || '#555', 16)};color:${acc?.color || 'var(--text)'}">${ic('credit-card')}</span>
+      return h`<div class="list-row"><span class="tile tinted" style="--c:${acc?.color || 'var(--text)'}">${ic('credit-card')}</span>
         <span class="body"><span class="title">Fatura ${inv.card_name}</span><span class="sub ${item.overdue ? 'neg' : ''}">${dueLabel(inv.due_on)}</span></span>
         <span class="amount"><span class="money num">${money(inv.remaining)}</span></span>
         ${state.space.role !== 'viewer' ? h`<button class="btn btn-sm" data-invoice="${inv.account_id}" data-month="${inv.month}">Pagar</button>` : ''}</div>`;
     }
     const t = item.transaction;
     const cat = catById(t.category_id);
-    return h`<div class="list-row" style="cursor:pointer" data-tx="${t.id}"><span class="tile" style="background:${tint(cat?.color || '#777', 15)};color:${cat?.color || 'var(--text-2)'}">${ic(cat?.icon || 'calendar-clock')}</span>
+    return h`<div class="list-row" style="cursor:pointer" data-tx="${t.id}"><span class="tile tinted" style="--c:${cat?.color || 'var(--text-2)'}">${ic(cat?.icon || 'calendar-clock')}</span>
       <span class="body"><span class="title">${t.description}</span><span class="sub ${item.overdue ? 'neg' : ''}">${dueLabel(t.date)}${t.kind === 'income' ? ' · a receber' : ''}</span></span>
       <span class="amount ${t.kind === 'income' ? 'pos' : ''}"><span class="money num">${money(t.amount)}</span></span>
       ${state.space.role !== 'viewer' ? h`<button class="btn btn-sm" data-pay="${t.id}">${t.kind === 'income' ? 'Recebi' : 'Paguei'}</button>` : ''}</div>`;
@@ -142,14 +155,14 @@ export async function render(page) {
     const inv = a.invoice;
     const pct = a.credit_limit ? Math.min(100, Math.round((a.used / a.credit_limit) * 100)) : 0;
     const statusText = !inv ? 'Sem fatura' : inv.status === 'open' ? `Aberta · fecha ${inv.closes_on.slice(8)}/${inv.closes_on.slice(5, 7)}` : inv.status === 'overdue' ? 'Vencida' : `Fechada · ${dueLabel(inv.due_on)}`;
-    return h`<a class="list-row" href="${BASE}/app/cartoes/${a.id}" data-link><span class="tile" style="background:${tint(a.color, 16)};color:${a.color}">${ic('credit-card')}</span>
+    return h`<a class="list-row" href="${BASE}/app/cartoes/${a.id}" data-link><span class="tile tinted" style="--c:${a.color}">${ic('credit-card')}</span>
       <span class="body"><span class="title">${a.name}</span><span class="sub ${inv?.status === 'overdue' ? 'neg' : ''}">${statusText}</span>
       ${a.credit_limit ? h`<span class="bar" style="margin-top:6px;max-width:220px"><i style="width:${pct}%;background:${pct > 85 ? 'var(--neg)' : 'var(--text)'}"></i></span>` : ''}</span>
       <span class="amount"><span class="money num">${money(inv ? Math.max(0, inv.total - inv.paid) : 0)}</span>${a.credit_limit ? h`<small>${pct}% do limite</small>` : ''}</span></a>`;
   }
 
   function accountRow(a) {
-    return h`<a class="list-row" href="${BASE}/app/contas/${a.id}" data-link><span class="tile" style="background:${tint(a.color, 16)};color:${a.color}">${ic(ACCOUNT_ICON[a.kind] || 'wallet')}</span>
+    return h`<a class="list-row" href="${BASE}/app/contas/${a.id}" data-link><span class="tile tinted" style="--c:${a.color}">${ic(ACCOUNT_ICON[a.kind] || 'wallet')}</span>
       <span class="body"><span class="title">${a.name}</span><span class="sub">${KIND_ACCOUNT[a.kind]}</span></span>
       <span class="amount ${a.balance < 0 ? 'neg' : ''}"><span class="money num">${money(a.balance)}</span></span></a>`;
   }

@@ -216,6 +216,13 @@ export const toastError = (err) => toast(errorText(err), { error: true });
 
 // ── Sheet (modal no desktop, painel de baixo no celular) ──
 const openSheets = [];
+/** Valor grande dos formularios: a largura acompanha o texto, entao o "R$" fica colado ao numero e tudo centralizado. */
+export function fitAmount(input) {
+  const len = (input.value || input.placeholder || '0,00').length;
+  input.style.width = `${Math.max(4, len + 0.5)}ch`;
+}
+document.addEventListener('input', (e) => { if (e.target.matches?.('.amount-input input')) fitAmount(e.target); });
+
 export function openSheet({ title, body, foot, wide = false, onMount, onClose, label }) {
   const root = document.createElement('div');
   root.className = 'overlay';
@@ -241,6 +248,7 @@ export function openSheet({ title, body, foot, wide = false, onMount, onClose, l
   document.body.append(root);
   document.body.style.overflow = 'hidden';
   openSheets.push(api_);
+  root.querySelectorAll('.amount-input input').forEach(fitAmount);
   onMount?.(api_);
   const first = root.querySelector('[autofocus], .sheet-body input, .sheet-body select, .sheet-body textarea, .sheet-body button');
   if (first && window.matchMedia('(min-width: 1024px)').matches) first.focus({ preventScroll: true });

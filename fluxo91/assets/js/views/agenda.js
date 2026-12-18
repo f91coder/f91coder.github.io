@@ -135,7 +135,7 @@ function itemRow(it) {
     const card = accById(inv.account_id);
     const color = card?.color || '#333';
     return h`<div class="list-row" data-open-card="${inv.account_id}" role="button" tabindex="0">
-      <span class="tile" style="background:${tint(color, 18)};color:${color}">${ic('credit-card')}</span>
+      <span class="tile tinted" style="--c:${color}">${ic('credit-card')}</span>
       <span class="body"><span class="title">Fatura ${inv.card_name}</span><span class="sub"><span class="${it.overdue ? 'neg' : ''}">${dueLabel(it.date)}</span><i class="sep"></i><span>${monthLabel(inv.month)}</span>${it.preview ? raw('<i class="sep"></i><span>ainda aberta</span>') : ''}</span></span>
       <span class="amount"><span class="money num">${money(inv.remaining)}</span></span>
       ${canEdit() && !it.preview ? h`<button class="btn btn-sm" data-pay="${inv.account_id}" data-month="${inv.month}">Pagar</button>` : ''}
@@ -147,7 +147,7 @@ function itemRow(it) {
   const transfer = t.kind === 'transfer';
   const color = transfer ? 'var(--text-2)' : cat?.color || 'var(--text-3)';
   return h`<div class="list-row" data-tx="${t.id}" role="button" tabindex="0">
-    <span class="tile" style="background:${transfer ? 'var(--surface-2)' : tint(color, 15)};color:${color}">${ic(transfer ? 'arrow-left-right' : cat?.icon || 'circle-dashed')}</span>
+    <span class="tile tinted" style="--c:${color}">${ic(transfer ? 'arrow-left-right' : cat?.icon || 'circle-dashed')}</span>
     <span class="body"><span class="title">${t.description}</span><span class="sub"><span class="${it.overdue ? 'neg' : ''}">${dueLabel(it.date)}</span>${acc ? h`<i class="sep"></i><span class="ellipsis">${acc.name}</span>` : ''}${t.recurring_id ? raw('<i class="sep"></i><span>fixa</span>') : ''}</span></span>
     <span class="amount ${t.kind === 'income' ? 'pos' : ''}"><span class="money num">${t.kind === 'income' ? '+' : ''}${money(t.amount)}</span></span>
     ${canEdit() ? h`<button class="btn btn-sm" data-paid="${t.id}">${t.kind === 'income' ? 'Recebi' : 'Paguei'}</button>` : ''}
@@ -196,7 +196,7 @@ export async function render(page, { navigate }) {
       const acc = accById(r.account_id);
       const color = r.kind === 'transfer' ? 'var(--text-2)' : cat?.color || 'var(--text-3)';
       return h`<button class="list-row" data-rule="${r.id}" style="${r.active ? '' : 'opacity:.55'}">
-        <span class="tile" style="background:${r.kind === 'transfer' ? 'var(--surface-2)' : tint(color, 15)};color:${color}">${ic(r.kind === 'transfer' ? 'arrow-left-right' : cat?.icon || 'repeat')}</span>
+        <span class="tile tinted" style="--c:${color}">${ic(r.kind === 'transfer' ? 'arrow-left-right' : cat?.icon || 'repeat')}</span>
         <span class="body"><span class="title">${r.description}</span><span class="sub"><span>${freqLabel(r)}</span>${acc ? h`<i class="sep"></i><span class="ellipsis">${acc.name}</span>` : ''}${r.active ? '' : raw('<i class="sep"></i><span>encerrada</span>')}</span></span>
         <span class="amount ${r.kind === 'income' ? 'pos' : ''}"><span class="money num">${money(r.amount)}</span><small>${r.remind_days === null ? '' : r.remind_days === 0 ? 'avisa no dia' : `avisa ${r.remind_days}d antes`}</small></span></button>`;
     })}` : emptyState({ icon: 'repeat', title: 'Nenhuma conta fixa', text: 'Aluguel, internet, salário… cadastre uma vez e o Fluxo91 lança todo mês e avisa antes de vencer.' }));

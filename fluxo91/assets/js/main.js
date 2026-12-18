@@ -251,6 +251,7 @@ async function render() {
   // Elemento novo a cada tela: listeners da tela anterior nao vazam.
   const old = $('#page');
   const page = old.cloneNode(false);
+  page.classList.add('enter');
   old.replaceWith(page);
   window.scrollTo(0, 0);
   try {

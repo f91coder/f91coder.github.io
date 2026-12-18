@@ -1,7 +1,7 @@
 // Formulario de lancamento (criar/editar) em sheet: despesa, receita ou transferencia.
 import {
   state, api, h, ic, raw, $, $$, openSheet, toast, toastError, busy, confirmDialog, loadSpace, emit, accById, catById,
-  centsToInput, parseMoney, addDays, addMonths, monthLabel, activeAccounts, tint, canEdit, ACCOUNT_ICON,
+  centsToInput, parseMoney, addDays, addMonths, monthLabel, shortDate, activeAccounts, tint, canEdit, ACCOUNT_ICON, fitAmount,
 } from '../core.js';
 
 let suggestionsCache = null;
@@ -80,7 +80,7 @@ export function openTxForm({ tx = null, kind = 'expense', accountId = null, date
 
   function renderCategories() {
     const cats = state.categories.filter((c) => c.kind === f.kind && (!c.archived || c.id === f.category_id));
-    q('[data-cats]').innerHTML = String(h`${cats.map((c) => h`<button type="button" class="cat-opt" data-cat="${c.id}" aria-pressed="${c.id === f.category_id}"><span class="tile" style="background:${tint(c.color, 16)};color:${c.color}">${ic(c.icon)}</span><span>${c.name}</span></button>`)}`);
+    q('[data-cats]').innerHTML = String(h`${cats.map((c) => h`<button type="button" class="cat-opt" data-cat="${c.id}" aria-pressed="${c.id === f.category_id}"><span class="tile tinted" style="--c:${c.color}">${ic(c.icon)}</span><span>${c.name}</span></button>`)}`);
   }
   function renderCardExtra() {
     const acc = accById(f.account_id);
@@ -149,7 +149,7 @@ export function openTxForm({ tx = null, kind = 'expense', accountId = null, date
       if (s.kind !== f.kind && s.kind !== 'transfer') f.kind = s.kind;
       if (s.category_id && f.category_id === null) f.category_id = s.category_id;
       if (accById(s.account_id) && !accById(s.account_id).archived) { f.account_id = s.account_id; q('[data-acc]').value = String(s.account_id); }
-      if (!f.amount && s.amount) { f.amount = s.amount; amountInput.value = centsToInput(s.amount); }
+      if (!f.amount && s.amount) { f.amount = s.amount; amountInput.value = centsToInput(s.amount); fitAmount(amountInput); }
       sync();
     });
   });
@@ -217,18 +217,21 @@ export function txRow(t, { showDate = false, selectable = false, selected = fals
   const transfer = t.kind === 'transfer';
   const color = transfer ? 'var(--text-2)' : cat?.color || 'var(--text-3)';
   const iconName = transfer ? 'arrow-left-right' : cat?.icon || (t.kind === 'income' ? 'arrow-down-left' : 'circle-dashed');
+  // A conta aparece com a cor dela (bolinha), para diferenciar contas de relance.
+  const accTag = (a) => h`<span class="acc ellipsis">${a ? h`<i class="cdot" style="--c:${a.color}"></i>${a.name}` : '?'}</span>`;
   const sub = [
-    transfer ? `${acc?.name || '?'} → ${to?.name || '?'}` : (cat?.name || 'Sem categoria'),
-    transfer ? null : acc?.name,
-    t.inst_total ? `${t.inst_no}/${t.inst_total}` : null,
-    showDate ? t.date.split('-').reverse().slice(0, 2).join('/') : null,
+    transfer ? h`<span class="acc-pair">${accTag(acc)}<span class="arrow">→</span>${accTag(to)}</span>` : h`<span class="cat ellipsis">${cat?.name || 'Sem categoria'}</span>`,
+    transfer || !acc ? null : accTag(acc),
+    t.inst_total ? h`<span class="nx">${t.inst_no}/${t.inst_total}</span>` : null,
   ].filter(Boolean);
   const amountClass = t.kind === 'income' ? 'pos' : '';
   const sign = t.kind === 'income' ? 1 : t.kind === 'expense' ? -1 : 0;
+  // A data (quando pedida) vai embaixo do valor, para a categoria e a conta caberem inteiras no celular.
+  const note = [showDate ? shortDate(t.date) : null, t.status === 'pending' ? (t.kind === 'income' ? 'a receber' : 'a pagar') : null].filter(Boolean).join(' · ');
   return h`<button class="list-row" data-tx="${t.id}">
     ${selectable ? h`<span class="check ${selected ? 'on' : ''}">${selected ? ic('check', 'i-sm') : ''}</span>` : ''}
-    <span class="tile" style="background:${transfer ? 'var(--surface-2)' : tint(color, 15)};color:${color}">${ic(iconName)}</span>
-    <span class="body"><span class="title">${t.description}</span><span class="sub">${sub.map((s, i) => h`${i ? raw('<i class="sep"></i>') : ''}<span class="ellipsis">${s}</span>`)}</span></span>
-    <span class="amount ${amountClass}"><span class="money num">${(sign > 0 ? '+' : sign < 0 ? '−' : '') + (t.amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')}</span>${t.status === 'pending' ? h`<small>${t.kind === 'income' ? 'a receber' : 'a pagar'}</small>` : ''}</span>
+    <span class="tile tinted" style="--c:${color}">${ic(iconName)}</span>
+    <span class="body"><span class="title">${t.description}</span><span class="sub">${sub.map((s, i) => h`${i ? raw('<i class="sep"></i>') : ''}${s}`)}</span></span>
+    <span class="amount ${amountClass}"><span class="money num">${(sign > 0 ? '+' : sign < 0 ? '−' : '') + (t.amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')}</span>${note ? h`<small>${note}</small>` : ''}</span>
   </button>`;
 }

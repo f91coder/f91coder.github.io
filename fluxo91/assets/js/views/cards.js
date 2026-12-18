@@ -5,6 +5,7 @@ import {
 } from '../core.js';
 import { openTxForm, txRow } from './txform.js';
 import { openAccountForm } from './accounts.js';
+import { ccStyle } from '../color.js';
 
 const STATUS = {
   open: ['Aberta', 'info'], future: ['Próxima', ''], closed: ['Fechada', 'warn'], overdue: ['Vencida', 'neg'], paid: ['Paga', 'pos'],
@@ -23,15 +24,15 @@ function cardVisual(c, { link = true } = {}) {
   const inv = c.invoice;
   const pct = c.credit_limit ? Math.min(100, Math.round((c.used / c.credit_limit) * 100)) : 0;
   const body = h`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;position:relative;z-index:1">
-      <span class="cc-name">${c.name}</span>${inv ? raw(`<span class="badge" style="background:rgba(255,255,255,.16);color:#fff">${STATUS[inv.status]?.[0] || ''}</span>`) : ''}</div>
+      <span class="cc-name">${c.name}</span>${inv ? h`<span class="badge cc-badge">${STATUS[inv.status]?.[0] || ''}</span>` : ''}</div>
     <div style="position:relative;z-index:1"><div style="font-size:12.5px;opacity:.8">${inv ? `Fatura de ${monthLabel(inv.month)}` : 'Fatura atual'}</div><div class="cc-amount money num">${money(remainingOf(inv) || inv?.total || 0)}</div></div>
     <div style="position:relative;z-index:1">
-      ${c.credit_limit ? h`<div class="bar" style="background:rgba(255,255,255,.18);margin-bottom:8px"><i style="width:${pct}%;background:#fff"></i></div>` : ''}
+      ${c.credit_limit ? h`<div class="bar" style="margin-bottom:8px"><i style="width:${pct}%"></i></div>` : ''}
       <div class="cc-meta"><span>${invoiceLine(inv)}</span>${c.credit_limit ? h`<span class="money num">Livre ${money(c.available)}</span>` : ''}</div>
     </div>`;
   return link
-    ? h`<a class="cc-visual" href="${BASE}/app/cartoes/${c.id}" data-link style="--cc:${c.color};text-decoration:none">${body}</a>`
-    : h`<div class="cc-visual" style="--cc:${c.color}">${body}</div>`;
+    ? h`<a class="cc-visual" href="${BASE}/app/cartoes/${c.id}" data-link style="${ccStyle(c.color)};text-decoration:none">${body}</a>`
+    : h`<div class="cc-visual" style="${ccStyle(c.color)}">${body}</div>`;
 }
 
 /** Pagar fatura (total ou parcial). Usado pelo painel, agenda e tela do cartão. */
@@ -64,7 +65,7 @@ export async function openPayInvoice(accountId, month, { onPaid } = {}) {
     const digits = amount.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 12);
     amount.value = digits ? centsToInput(parseInt(digits, 10)) : '';
   });
-  s.el.querySelector('[data-fill]')?.addEventListener('click', (e) => { amount.value = centsToInput(+e.currentTarget.dataset.fill); });
+  s.el.querySelector('[data-fill]')?.addEventListener('click', (e) => { amount.value = centsToInput(+e.currentTarget.dataset.fill); amount.dispatchEvent(new Event('input', { bubbles: true })); });
   s.el.querySelector('[data-ok]').onclick = (e) => busy(e.currentTarget, async () => {
     const cents = parseMoney(amount.value);
     if (!cents) { toast('Informe o valor.', { error: true }); return; }

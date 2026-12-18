@@ -1016,9 +1016,9 @@ function fx_action_dashboard(PDO $pdo): array
     );
     $months->execute(['s' => $s, 'a' => fx_add_months($from, -5), 'b' => $to]);
 
-    // Compra parcelada aparece uma vez so (a 1a parcela), senao uma compra em 10x lotaria a lista.
-    $recent = $pdo->prepare('SELECT * FROM fx_transactions WHERE space_id = :s AND deleted_at IS NULL AND (inst_no IS NULL OR inst_no = 1) ORDER BY created_at DESC, id DESC LIMIT 6');
-    $recent->execute(['s' => $s]);
+    // Ultimos lancamentos: so ate hoje (os futuros ficam em Proximos vencimentos). Parcelada aparece uma vez so (a 1a parcela).
+    $recent = $pdo->prepare('SELECT * FROM fx_transactions WHERE space_id = :s AND deleted_at IS NULL AND (inst_no IS NULL OR inst_no = 1) AND date <= :today ORDER BY date DESC, created_at DESC, id DESC LIMIT 6');
+    $recent->execute(['s' => $s, 'today' => fx_today()]);
 
     return [
         'month' => $month,

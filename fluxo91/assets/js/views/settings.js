@@ -1,8 +1,9 @@
 // Ajustes (perfil, lembretes, Telegram, aparencia, senha, dados) e Categorias.
 import {
-  BASE, state, api, h, ic, $, $$, toast, toastError, emptyState, loadSpace, emit, onChange, openSheet, confirmDialog, canEdit, busy, tint,
+  BASE, state, api, h, ic, $, $$, toast, toastError, emptyState, loadSpace, emit, onChange, openSheet, confirmDialog, canEdit, busy,
   setTheme, setPrivacy, store, download,
 } from '../core.js';
+import { colorField, bindColorField } from '../color.js';
 
 export async function render(page, ctx) {
   if (ctx.route.view === 'categories') return renderCategories(page);
@@ -18,33 +19,31 @@ const CAT_ICONS = ['shopping-cart', 'utensils', 'coffee', 'pizza', 'beer', 'hous
   'scissors', 'gift', 'cake', 'baby', 'paw-print', 'dog', 'cat', 'flower-2', 'tree-pine', 'wrench', 'hammer', 'receipt', 'percent', 'landmark', 'umbrella',
   'briefcase', 'laptop', 'store', 'building-2', 'hand-coins', 'coins', 'banknote', 'piggy-bank', 'trending-up', 'rotate-ccw', 'circle-plus', 'heart',
   'globe', 'camera', 'palette', 'sprout', 'tag', 'circle-ellipsis'];
-const CAT_COLORS = ['#E5484D', '#F76B15', '#FFB224', '#46A758', '#12A594', '#0090FF', '#3E63DD', '#8E4EC6', '#D6409F', '#978365', '#6F6E77', '#1A1A1A'];
 
 function openCategoryForm(cat = null, kind = 'expense') {
   const editing = !!cat;
-  const f = { name: cat?.name || '', kind: cat?.kind || kind, icon: cat?.icon || 'tag', color: cat?.color || CAT_COLORS[5], archived: !!cat?.archived };
+  const f = { name: cat?.name || '', kind: cat?.kind || kind, icon: cat?.icon || 'tag', color: cat?.color || '#0EA5E9', archived: !!cat?.archived };
   const s = openSheet({
     title: editing ? 'Editar categoria' : 'Nova categoria',
     body: h`<div class="stack">
       ${editing ? '' : h`<div class="segmented full" role="group" aria-label="Tipo"><button type="button" data-kind="expense" aria-pressed="${f.kind === 'expense'}">Despesa</button><button type="button" data-kind="income" aria-pressed="${f.kind === 'income'}">Receita</button></div>`}
       <div style="display:flex;gap:12px;align-items:flex-end">
-        <span class="tile tile-lg" data-preview></span>
+        <span class="tile tile-lg tinted" data-preview style="--c:${f.color}"></span>
         <div class="field" style="flex:1"><label for="cat-name">Nome</label><input class="input" id="cat-name" maxlength="50" value="${f.name}" placeholder="Ex.: Academia" autofocus></div>
       </div>
-      <div class="field"><span class="label">Cor</span><div class="swatches">${CAT_COLORS.map((c) => h`<button type="button" data-color="${c}" aria-label="${c}" aria-pressed="${c === f.color}" style="background:${c}"></button>`)}</div></div>
+      ${colorField(f.color)}
       <div class="field"><span class="label">Ícone</span><div class="icon-grid">${CAT_ICONS.map((i) => h`<button type="button" data-icon="${i}" aria-label="${i}" aria-pressed="${i === f.icon}">${ic(i)}</button>`)}</div></div>
       ${editing ? h`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span><b style="font-weight:550">Esconder dos formulários</b><br><small class="faint">Os lançamentos antigos continuam com ela.</small></span><label class="switch"><input type="checkbox" data-archived ${f.archived ? 'checked' : ''}><span></span></label></div>` : ''}
     </div>`,
     foot: h`${editing ? h`<button class="btn btn-ghost" data-delete style="color:var(--neg)">${ic('trash-2', 'i-sm')}Excluir</button>` : ''}<span class="grow"></span><button class="btn" data-close>Cancelar</button><button class="btn btn-primary" data-save>${editing ? 'Salvar' : 'Criar'}</button>`,
   });
   const el = s.el;
-  const preview = () => { const p = $('[data-preview]', el); p.style.background = tint(f.color, 16); p.style.color = f.color; p.innerHTML = String(ic(f.icon)); };
+  const preview = () => { const p = $('[data-preview]', el); p.style.setProperty('--c', f.color); p.innerHTML = String(ic(f.icon)); };
   preview();
+  bindColorField(el, (c) => { f.color = c; preview(); });
   el.addEventListener('click', (e) => {
     const k = e.target.closest('[data-kind]');
     if (k) { f.kind = k.dataset.kind; $$('[data-kind]', el).forEach((b) => b.setAttribute('aria-pressed', String(b === k))); return; }
-    const c = e.target.closest('[data-color]');
-    if (c) { f.color = c.dataset.color; $$('[data-color]', el).forEach((b) => b.setAttribute('aria-pressed', String(b === c))); preview(); return; }
     const i = e.target.closest('[data-icon]');
     if (i) { f.icon = i.dataset.icon; $$('[data-icon]', el).forEach((b) => b.setAttribute('aria-pressed', String(b === i))); preview(); }
   });
@@ -86,7 +85,7 @@ function renderCategories(page) {
     const cats = state.categories.filter((c) => c.kind === kind);
     const active = cats.filter((c) => !c.archived);
     const hidden = cats.filter((c) => c.archived);
-    const row = (c) => h`<button class="list-row" data-cat="${c.id}" ${canEdit() ? '' : 'disabled'} style="${c.archived ? 'opacity:.55' : ''}"><span class="tile" style="background:${tint(c.color, 16)};color:${c.color}">${ic(c.icon)}</span>
+    const row = (c) => h`<button class="list-row" data-cat="${c.id}" ${canEdit() ? '' : 'disabled'} style="${c.archived ? 'opacity:.55' : ''}"><span class="tile tinted" style="--c:${c.color}">${ic(c.icon)}</span>
       <span class="body"><span class="title">${c.name}</span>${c.archived ? h`<span class="sub">escondida</span>` : ''}</span>${canEdit() ? ic('chevron-right', 'i-sm faint') : ''}</button>`;
     $('[data-list]', page).innerHTML = String(cats.length ? h`${active.map(row)}${hidden.length ? h`<div class="day-head"><span>Escondidas</span></div>${hidden.map(row)}` : ''}`
       : emptyState({ icon: 'tag', title: 'Nenhuma categoria' }));
