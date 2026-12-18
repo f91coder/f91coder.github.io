@@ -20,6 +20,10 @@ function loadPdfJs() {
 
 const MAX_FILE = 15 * 1024 * 1024;
 const MAX_SCANNED = 5 * 1024 * 1024;
+const MAX_PAGES = 500; // extratos anuais do Nubank passam de 100 paginas
+const MAX_AI_PAGES = 60;
+const MAX_ROWS = 5000; // igual ao limite do servidor (importPrepare)
+const PAGE_ROWS = 200; // a revisao mostra as linhas aos poucos (extratos anuais tem mais de mil)
 const STATUS_LABEL = { review: ['Em revisão', 'warn'], done: ['Concluída', 'pos'], cancelled: ['Cancelada', ''] };
 const MATCH = {
   duplicate: ['Já está no Fluxo91', 'neg'], possible_duplicate: ['Possível duplicado', 'warn'], transfer_match: ['Transferência já lançada', 'info'], new: null,
@@ -67,7 +71,7 @@ function renderStart(page, { query, navigate }) {
       <div class="span-5 card card-pad">
         <h3 style="margin:0 0 12px;font-size:15px">Como funciona</h3>
         <div class="steps">
-          ${[['file-up', 'Envie o extrato do mês', 'O arquivo é lido no seu navegador.'], ['scan-text', 'O Fluxo91 transcreve', 'Nubank é lido na hora; outros bancos, por IA.'], ['list-checks', 'Você revisa', 'Duplicados e transferências entre suas contas já vêm marcados.'], ['circle-check', 'Pronto', 'Categorias sugeridas e aprendidas para a próxima vez.']].map(([i, t, d]) => h`<div class="step" style="align-items:flex-start"><span class="state">${ic(i, 'i-sm')}</span><span><b style="font-weight:550;color:var(--text)">${t}</b><br><small class="faint">${d}</small></span></div>`)}
+          ${[['file-up', 'Envie o extrato', 'Do mês ou do ano inteiro. O arquivo é lido no seu navegador.'], ['scan-text', 'O Fluxo91 transcreve', 'Nubank é lido na hora; outros bancos, por IA.'], ['list-checks', 'Você revisa', 'Duplicados e transferências entre suas contas já vêm marcados.'], ['circle-check', 'Pronto', 'Categorias sugeridas e aprendidas para a próxima vez.']].map(([i, t, d]) => h`<div class="step" style="align-items:flex-start"><span class="state">${ic(i, 'i-sm')}</span><span><b style="font-weight:550;color:var(--text)">${t}</b><br><small class="faint">${d}</small></span></div>`)}
         </div>
         <div class="callout" style="margin-top:16px"><span>${ic('info', 'i-sm')}</span><span>Dica: no app do banco, procure por <b>Extrato</b> e exporte em PDF ou OFX. Para cartões, use a fatura em PDF ou CSV.</span></div>
       </div>
@@ -137,6 +141,7 @@ function renderStart(page, { query, navigate }) {
         parsed = result;
       }
       if (!parsed) return;
+      if (parsed.rows.length > MAX_ROWS) { failed(`Este arquivo tem ${parsed.rows.length} lançamentos, e o limite é ${MAX_ROWS} por importação. Exporte em períodos menores (por exemplo, um ano por arquivo).`); return; }
       // Fatura de cartao em conta corrente (ou o contrario): confirma antes.
       const type = parsed.meta?.statement_type;
       if ((type === 'credit_card' && account.kind !== 'credit_card') || (type === 'checking' && account.kind === 'credit_card' && parsed.source !== 'csv')) {
@@ -169,7 +174,7 @@ function renderStart(page, { query, navigate }) {
     let password;
     for (;;) {
       try {
-        pdf = await readPdf(pdfjs, bytes.slice(), { password });
+        pdf = await readPdf(pdfjs, bytes.slice(), { password, maxPages: MAX_PAGES });
         break;
       } catch (err) {
         if (err?.name !== 'PasswordException') throw err;
@@ -178,13 +183,17 @@ function renderStart(page, { query, navigate }) {
       }
     }
     setStep(1, 'active');
+    if (pdf.truncated) { failed(`Este PDF tem ${pdf.numPages} páginas, e o limite é ${MAX_PAGES}. Exporte o extrato em períodos menores (por exemplo, um ano por arquivo).`); return null; }
     if (isNubankStatement(pdf)) {
       const r = parseNubank(pdf);
       if (r.ok) {
-        setStep(1, 'done', `${r.rows.length} lançamentos encontrados (Nubank)`);
-        return { rows: r.rows, meta: { ...r.meta, statement_type: 'checking' }, source: 'pdf' };
+        const moves = r.rows.filter((x) => !x.yield).length;
+        setStep(1, 'done', `${moves} lançamentos encontrados (Nubank${pdf.numPages > 1 ? `, ${pdf.numPages} páginas` : ''})${r.sums.yield ? ' + rendimento' : ''}`);
+        return { rows: r.rows.map(({ yield: _y, ...x }) => x), meta: { ...r.meta, statement_type: 'checking' }, source: 'pdf' };
       }
     }
+    // Leitura por IA: ate 60 paginas por arquivo (custo e tempo); o Nubank acima e lido inteiro, sem IA.
+    if (pdf.numPages > MAX_AI_PAGES) { failed(`Este PDF tem ${pdf.numPages} páginas. A leitura por IA aceita até ${MAX_AI_PAGES} páginas por arquivo: exporte períodos menores, ou use o OFX/CSV do banco.`); return null; }
     // Outros bancos: IA. Com texto, manda o texto em partes; escaneado, manda o PDF (ate 8 paginas).
     const chars = textAmount(pdf);
     if (chars < 60 * pdf.pages.length) {
@@ -322,6 +331,7 @@ async function renderReview(page, id, navigate) {
   const account = accById(imp.account_id);
   let rows = data.rows;
   let filter = 'all';
+  let shown = PAGE_ROWS;
   const pending = new Map();
   let flushTimer = null;
   let flushing = Promise.resolve();
@@ -355,17 +365,23 @@ async function renderReview(page, id, navigate) {
   const visible = () => rows.filter((r) => filter === 'all' || (filter === 'new' && r.match === 'new') || (filter === 'dup' && r.match !== 'new')
     || (filter === 'transfer' && r.kind === 'transfer') || (filter === 'nocat' && r.kind !== 'transfer' && !r.category_id && r.include));
 
-  const checkIn = imp.total_in !== null ? imp.total_in === imp.sum_in : null;
-  const checkOut = imp.total_out !== null ? imp.total_out === imp.sum_out : null;
-  const balanceOk = imp.opening !== null && imp.closing !== null ? imp.opening + imp.sum_in - imp.sum_out === imp.closing : null;
+  // O rendimento da conta vem do resumo do extrato como uma linha a mais (entra nas somas lidas, nao nos totais do extrato).
+  const yieldIn = Math.max(imp.yield || 0, 0);
+  const yieldOut = Math.max(-(imp.yield || 0), 0);
+  const readIn = imp.sum_in - yieldIn;
+  const readOut = imp.sum_out - yieldOut;
+  const checkIn = imp.total_in !== null ? imp.total_in === readIn : null;
+  const checkOut = imp.total_out !== null ? imp.total_out === readOut : null;
+  const finalRead = imp.opening !== null ? imp.opening + imp.sum_in - imp.sum_out : null;
+  const balanceOk = finalRead !== null && imp.closing !== null ? finalRead === imp.closing : null;
   const verified = checkIn !== false && checkOut !== false && balanceOk !== false && (checkIn || checkOut || balanceOk);
   const mismatch = checkIn === false || checkOut === false || balanceOk === false;
   const dupCount = rows.filter((r) => r.match !== 'new').length;
 
   page.innerHTML = String(h`${head}
     <div class="stack" style="margin-bottom:14px">
-      ${verified ? h`<div class="callout pos"><span>${ic('circle-check', 'i-sm')}</span><span><b>Os valores conferem com o extrato.</b> ${imp.total_in !== null ? `Entradas ${money(imp.sum_in)} · saídas ${money(imp.sum_out)}.` : ''}</span></div>` : ''}
-      ${mismatch ? h`<div class="callout warn"><span>${ic('triangle-alert', 'i-sm')}</span><span><b>A soma não bate com o resumo do extrato.</b> ${checkIn === false ? `Entradas: ${money(imp.sum_in)} lidas, ${money(imp.total_in)} no extrato. ` : ''}${checkOut === false ? `Saídas: ${money(imp.sum_out)} lidas, ${money(imp.total_out)} no extrato. ` : ''}Confira antes de importar.</span></div>` : ''}
+      ${verified ? h`<div class="callout pos"><span>${ic('circle-check', 'i-sm')}</span><span><b>Os valores conferem com o extrato.</b> ${imp.total_in !== null ? `Entradas ${money(readIn)} · saídas ${money(readOut)}${imp.yield ? ` · rendimento ${money(imp.yield)}` : ''}${balanceOk ? ` · saldo final ${money(imp.closing)}` : ''}.` : ''}</span></div>` : ''}
+      ${mismatch ? h`<div class="callout warn"><span>${ic('triangle-alert', 'i-sm')}</span><span><b>A soma não bate com o resumo do extrato.</b> ${checkIn === false ? `Entradas: ${money(readIn)} lidas, ${money(imp.total_in)} no extrato. ` : ''}${checkOut === false ? `Saídas: ${money(readOut)} lidas, ${money(imp.total_out)} no extrato. ` : ''}${balanceOk === false && checkIn !== false && checkOut !== false ? `Saldo final: ${money(finalRead)} pela soma, ${money(imp.closing)} no extrato. ` : ''}Confira antes de importar.</span></div>` : ''}
       ${dupCount ? h`<div class="callout"><span>${ic('copy', 'i-sm')}</span><span><b>${dupCount} ${dupCount > 1 ? 'lançamentos já estavam' : 'lançamento já estava'} no Fluxo91</b> e ${dupCount > 1 ? 'ficaram desmarcados' : 'ficou desmarcado'}. Marque se for mesmo outro lançamento.</span></div>` : ''}
     </div>
     <div class="chips" data-filters style="margin-bottom:12px"></div>
@@ -398,9 +414,11 @@ async function renderReview(page, id, navigate) {
     const c = counts();
     $('[data-filters]', page).innerHTML = String(h`${FILTERS.filter(([k]) => k === 'all' || c[k]).map(([k, l]) => h`<button type="button" class="chip" data-filter="${k}" aria-pressed="${filter === k}">${l} <span class="faint">${c[k]}</span></button>`)}`);
   }
+  const moreButton = (left) => h`<div class="review-more" style="padding:12px;text-align:center"><button type="button" class="btn" data-show-more>${ic('chevron-down', 'i-sm')}Mostrar mais ${Math.min(left, PAGE_ROWS)} <span class="faint">de ${left}</span></button></div>`;
   function paintRows() {
     const list = visible();
-    $('[data-rows]', page).innerHTML = String(list.length ? h`${list.map(rowHtml)}` : emptyState({ icon: 'inbox', title: 'Nada neste filtro' }));
+    shown = Math.max(PAGE_ROWS, Math.min(shown, list.length));
+    $('[data-rows]', page).innerHTML = String(list.length ? h`${list.slice(0, shown).map(rowHtml)}${list.length > shown ? moreButton(list.length - shown) : ''}` : emptyState({ icon: 'inbox', title: 'Nada neste filtro' }));
     $('[data-shown]', page).textContent = `${list.length} ${list.length === 1 ? 'linha' : 'linhas'}`;
     const all = $('[data-all]', page);
     all.checked = list.length > 0 && list.every((r) => r.include);
@@ -468,10 +486,21 @@ async function renderReview(page, id, navigate) {
   });
   page.addEventListener('click', async (e) => {
     const f = e.target.closest('[data-filter]');
-    if (f) { filter = f.dataset.filter; paintFilters(); paintRows(); return; }
+    if (f) { filter = f.dataset.filter; shown = PAGE_ROWS; paintFilters(); paintRows(); return; }
+    const more = e.target.closest('[data-show-more]');
+    if (more) {
+      const list = visible();
+      const next = list.slice(shown, shown + PAGE_ROWS);
+      shown += next.length;
+      const box = more.closest('.review-more');
+      box.insertAdjacentHTML('beforebegin', String(h`${next.map(rowHtml)}`));
+      if (list.length > shown) box.outerHTML = String(moreButton(list.length - shown));
+      else box.remove();
+      return;
+    }
     if (e.target.closest('[data-discard]')) {
       if (!(await confirmDialog({ title: 'Descartar importação?', text: 'Nada deste arquivo será gravado.', confirm: 'Descartar', danger: true }))) return;
-      try { clearTimeout(flushTimer); pending.clear(); await api('importCancel', { id }); toast('Importação descartada'); navigate('importar', { replace: true }); } catch (err) { toastError(err); }
+      try { clearTimeout(flushTimer); pending.clear(); await flushing.catch(() => {}); await api('importCancel', { id }); toast('Importação descartada'); navigate('importar', { replace: true }); } catch (err) { toastError(err); }
       return;
     }
     const commit = e.target.closest('[data-commit]');

@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 const FX_MATCH_WINDOW_DAYS = 3;
+const FX_IMPORT_MAX_ROWS = 5000; // extrato anual do Nubank: ~1.300 linhas; o navegador avisa antes de passar disso
 
 /** Palavras-chave -> categoria padrao (pelo nome). A ordem importa: as mais especificas primeiro. */
 const FX_KEYWORD_RULES = [
@@ -149,6 +150,17 @@ function fx_suggest_row(array $ctx, array $row): array
             return ['kind' => 'transfer', 'amount' => $amount, 'category_id' => null, 'to_account_id' => $pay, 'note' => 'Pagamento da fatura', 'from_other' => true];
         }
     }
+    // 1c) Caixinha / RDB do Nubank ("Aplicação RDB", "Resgate RDB", "Dinheiro guardado"): o dinheiro so muda de lugar.
+    // Com uma conta de investimento ou poupanca no espaco, vira transferencia para (ou de) ela.
+    if (!$isCardStatement && preg_match('/\b(aplicacao rdb|resgate rdb|dinheiro guardado|dinheiro resgatado|caixinha)\b/', $norm)) {
+        $boxes = array_values(array_filter($ctx['accounts'], static fn(array $a): bool => in_array($a['kind'], ['investment', 'savings'], true) && (int) $a['id'] !== (int) $account['id']));
+        $named = array_values(array_filter($boxes, static fn(array $a): bool => str_contains(fx_norm((string) $a['name']), 'caixinha')));
+        $box = count($named) === 1 ? $named[0] : (count($boxes) === 1 ? $boxes[0] : null);
+        if ($box) {
+            return ['kind' => 'transfer', 'amount' => $amount, 'category_id' => null, 'to_account_id' => (int) $box['id'], 'note' => 'Caixinha', 'from_other' => $signed > 0];
+        }
+        return ['kind' => $signed > 0 ? 'income' : 'expense', 'amount' => $amount, 'category_id' => null, 'to_account_id' => null, 'note' => 'Caixinha: escolha a conta de investimento para virar transferência', 'from_other' => false];
+    }
     // 2) Outra conta do espaco citada pelo numero => transferencia entre contas proprias.
     $digits = fx_digits($text);
     foreach ($ctx['accounts'] as $other) {
@@ -180,7 +192,10 @@ function fx_action_import_prepare(PDO $pdo): array
     $in = fx_input();
     $account = fx_account($pdo, $space['id'], $in['account_id'] ?? 0);
     $source = in_array($in['source'] ?? '', ['pdf', 'pdf-ai', 'ofx', 'csv'], true) ? (string) $in['source'] : 'csv';
-    $raw = is_array($in['rows'] ?? null) ? array_slice($in['rows'], 0, 3000) : [];
+    if (is_array($in['rows'] ?? null) && count($in['rows']) > FX_IMPORT_MAX_ROWS) {
+        throw new FxHttpException('too_many_rows', 422);
+    }
+    $raw = is_array($in['rows'] ?? null) ? $in['rows'] : [];
     $rows = [];
     foreach ($raw as $r) {
         if (!is_array($r)) {
@@ -206,17 +221,25 @@ function fx_action_import_prepare(PDO $pdo): array
     $meta = is_array($in['meta'] ?? null) ? $in['meta'] : [];
     $money = static fn(mixed $v): ?string => fx_int($v) !== null ? fx_dec((int) fx_int($v)) : null;
     $dates = array_column($rows, 'date');
-    $pdo->prepare(
-        'INSERT INTO fx_imports (space_id, account_id, source, filename, bank, period_start, period_end, opening, closing, total_in, total_out, rows_total, created_by)
-         VALUES (:s, :a, :src, :f, :b, :ps, :pe, :o, :c, :ti, :to, :n, :u)'
-    )->execute([
-        's' => $space['id'], 'a' => $account['id'], 'src' => $source, 'f' => fx_str($in['filename'] ?? '', 160), 'b' => fx_str($in['bank'] ?? ($meta['bank'] ?? ''), 60),
-        'ps' => fx_date($meta['period_start'] ?? '', false) ?? min($dates), 'pe' => fx_date($meta['period_end'] ?? '', false) ?? max($dates),
-        'o' => $money($meta['opening'] ?? null), 'c' => $money($meta['closing'] ?? null), 'ti' => $money($meta['total_in'] ?? null),
-        'to' => $money($meta['total_out'] ?? null), 'n' => count($rows), 'u' => $user['id'],
-    ]);
-    $importId = (int) $pdo->lastInsertId();
-    fx_import_analyze($pdo, $space['id'], $account, $importId, $rows);
+    // Uma transacao so: extratos anuais tem mais de mil linhas (uma gravacao por linha seria lenta na hospedagem).
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare(
+            'INSERT INTO fx_imports (space_id, account_id, source, filename, bank, period_start, period_end, opening, closing, total_in, total_out, yield_amount, rows_total, created_by)
+             VALUES (:s, :a, :src, :f, :b, :ps, :pe, :o, :c, :ti, :to, :y, :n, :u)'
+        )->execute([
+            's' => $space['id'], 'a' => $account['id'], 'src' => $source, 'f' => fx_str($in['filename'] ?? '', 160), 'b' => fx_str($in['bank'] ?? ($meta['bank'] ?? ''), 60),
+            'ps' => fx_date($meta['period_start'] ?? '', false) ?? min($dates), 'pe' => fx_date($meta['period_end'] ?? '', false) ?? max($dates),
+            'o' => $money($meta['opening'] ?? null), 'c' => $money($meta['closing'] ?? null), 'ti' => $money($meta['total_in'] ?? null),
+            'to' => $money($meta['total_out'] ?? null), 'y' => fx_int($meta['yield'] ?? null) ? $money($meta['yield']) : null, 'n' => count($rows), 'u' => $user['id'],
+        ]);
+        $importId = (int) $pdo->lastInsertId();
+        fx_import_analyze($pdo, $space['id'], $account, $importId, $rows);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
     return fx_import_payload($pdo, $space['id'], $importId);
 }
 
@@ -345,7 +368,7 @@ function fx_import_payload(PDO $pdo, int $spaceId, int $importId): array
         'import' => [
             'id' => (int) $imp['id'], 'account_id' => (int) $imp['account_id'], 'source' => $imp['source'], 'filename' => $imp['filename'], 'bank' => $imp['bank'],
             'period_start' => $imp['period_start'], 'period_end' => $imp['period_end'], 'opening' => $nullable($imp['opening']), 'closing' => $nullable($imp['closing']),
-            'total_in' => $nullable($imp['total_in']), 'total_out' => $nullable($imp['total_out']), 'status' => $imp['status'],
+            'total_in' => $nullable($imp['total_in']), 'total_out' => $nullable($imp['total_out']), 'yield' => $nullable($imp['yield_amount'] ?? null), 'status' => $imp['status'],
             'rows_total' => (int) $imp['rows_total'], 'rows_imported' => (int) $imp['rows_imported'], 'created_at' => fx_iso($imp['created_at']),
             'sum_in' => $sumIn, 'sum_out' => $sumOut,
         ],
@@ -385,7 +408,35 @@ function fx_action_import_update(PDO $pdo): array
     }
     $get = $pdo->prepare('SELECT * FROM fx_import_rows WHERE id = :r AND import_id = :i');
     $upd = $pdo->prepare('UPDATE fx_import_rows SET include = :inc, kind = :k, category_id = :c, to_account_id = :to, note = :note WHERE id = :r');
-    foreach (array_slice((array) ($in['rows'] ?? []), 0, 3000) as $change) {
+    // "Marcar todos" num extrato anual muda mais de mil linhas de uma vez: uma transacao so.
+    $pdo->beginTransaction();
+    try {
+        if (fx_import_lock($pdo, (int) $imp['id']) !== 'review') {
+            throw new FxHttpException('import_closed', 409);
+        }
+        fx_import_apply_changes($pdo, $space, $imp, array_slice((array) ($in['rows'] ?? []), 0, FX_IMPORT_MAX_ROWS), $get, $upd);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return fx_import_payload($pdo, $space['id'], (int) $imp['id']);
+}
+
+/**
+ * Trava a importacao ate o fim da transacao e devolve o status atual. Atualizar, importar e descartar
+ * passam por aqui, entao um espera o outro (ex.: "Descartar" enquanto o lote de "marcar todos" ainda grava).
+ */
+function fx_import_lock(PDO $pdo, int $importId): string
+{
+    $stmt = $pdo->prepare('SELECT status FROM fx_imports WHERE id = :id FOR UPDATE');
+    $stmt->execute(['id' => $importId]);
+    return (string) $stmt->fetchColumn();
+}
+
+function fx_import_apply_changes(PDO $pdo, array $space, array $imp, array $changes, PDOStatement $get, PDOStatement $upd): void
+{
+    foreach ($changes as $change) {
         if (!is_array($change)) {
             continue;
         }
@@ -414,7 +465,6 @@ function fx_action_import_update(PDO $pdo): array
             'k' => $kind, 'c' => $cat, 'to' => $kind === 'transfer' ? $to : null, 'note' => $note, 'r' => $row['id'],
         ]);
     }
-    return fx_import_payload($pdo, $space['id'], (int) $imp['id']);
 }
 
 /** Grava os lancamentos marcados. Transferencias sem a outra conta viram receita/despesa comum. */
@@ -428,10 +478,14 @@ function fx_action_import_commit(PDO $pdo): array
     }
     $account = fx_account($pdo, $space['id'], $imp['account_id']);
     $stmt = $pdo->prepare('SELECT * FROM fx_import_rows WHERE import_id = :i AND include = 1 ORDER BY date, n');
-    $stmt->execute(['i' => $imp['id']]);
     $created = 0;
     $pdo->beginTransaction();
     try {
+        // Trava antes de ler as linhas: dois cliques em "Importar" nao gravam em dobro.
+        if (fx_import_lock($pdo, (int) $imp['id']) !== 'review') {
+            throw new FxHttpException('import_closed', 409);
+        }
+        $stmt->execute(['i' => $imp['id']]);
         foreach ($stmt->fetchAll() as $r) {
             $signed = fx_to_cents($r['amount']);
             $kind = (string) $r['kind'];
@@ -483,14 +537,22 @@ function fx_action_import_cancel(PDO $pdo): array
     $space = fx_space_access($pdo, $user, 'editor');
     $in = fx_input();
     $imp = fx_import_row($pdo, $space['id'], (int) fx_int($in['id'] ?? 0));
-    if ($imp['status'] === 'done' && fx_bool($in['undo'] ?? false)) {
-        // Desfazer uma importacao concluida: apaga (suave) o que ela criou.
-        $ids = $pdo->prepare('SELECT id FROM fx_transactions WHERE import_id = :i AND space_id = :s AND deleted_at IS NULL');
-        $ids->execute(['i' => $imp['id'], 's' => $space['id']]);
-        fx_soft_delete($pdo, $space['id'], array_map('intval', $ids->fetchAll(PDO::FETCH_COLUMN)));
+    $pdo->beginTransaction();
+    try {
+        $status = fx_import_lock($pdo, (int) $imp['id']);
+        if ($status === 'done' && fx_bool($in['undo'] ?? false)) {
+            // Desfazer uma importacao concluida: apaga (suave) o que ela criou.
+            $ids = $pdo->prepare('SELECT id FROM fx_transactions WHERE import_id = :i AND space_id = :s AND deleted_at IS NULL');
+            $ids->execute(['i' => $imp['id'], 's' => $space['id']]);
+            fx_soft_delete($pdo, $space['id'], array_map('intval', $ids->fetchAll(PDO::FETCH_COLUMN)));
+        }
+        $pdo->prepare("UPDATE fx_imports SET status = 'cancelled' WHERE id = :id")->execute(['id' => $imp['id']]);
+        $pdo->prepare('DELETE FROM fx_import_rows WHERE import_id = :id')->execute(['id' => $imp['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
     }
-    $pdo->prepare("UPDATE fx_imports SET status = 'cancelled' WHERE id = :id")->execute(['id' => $imp['id']]);
-    $pdo->prepare('DELETE FROM fx_import_rows WHERE import_id = :id')->execute(['id' => $imp['id']]);
     return ['ok' => true];
 }
 

@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 const FX_SESSION_COOKIE = 'fx_session';
 const FX_SESSION_TTL = 60 * 86400;
-const FX_SCHEMA_VERSION = 1;
+const FX_SCHEMA_VERSION = 2;
 const FX_ROLES = ['owner' => 3, 'editor' => 2, 'viewer' => 1];
 const FX_ACCOUNT_KINDS = ['checking', 'savings', 'cash', 'investment', 'credit_card', 'wallet', 'other'];
 const FX_TX_KINDS = ['expense', 'income', 'transfer'];
@@ -180,7 +180,7 @@ function fx_migrate(PDO $pdo): void
                 CONSTRAINT fk_fx_notif_user FOREIGN KEY (user_id) REFERENCES fx_users (id) ON DELETE CASCADE) $e",
             "CREATE TABLE IF NOT EXISTS fx_imports ($id, space_id $ref NOT NULL, account_id $ref NOT NULL, source VARCHAR(12) NOT NULL, filename VARCHAR(160) NOT NULL DEFAULT '',
                 bank VARCHAR(60) NOT NULL DEFAULT '', period_start DATE NULL, period_end DATE NULL, opening DECIMAL(14,2) NULL, closing DECIMAL(14,2) NULL,
-                total_in DECIMAL(14,2) NULL, total_out DECIMAL(14,2) NULL, status VARCHAR(10) NOT NULL DEFAULT 'review', rows_total INT NOT NULL DEFAULT 0,
+                total_in DECIMAL(14,2) NULL, total_out DECIMAL(14,2) NULL, yield_amount DECIMAL(14,2) NULL, status VARCHAR(10) NOT NULL DEFAULT 'review', rows_total INT NOT NULL DEFAULT 0,
                 rows_imported INT NOT NULL DEFAULT 0, created_by $ref NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at DATETIME NULL,
                 PRIMARY KEY (id), KEY idx_fx_imports_space (space_id, created_at),
                 CONSTRAINT fk_fx_imports_space FOREIGN KEY (space_id) REFERENCES fx_spaces (id) ON DELETE CASCADE) $e",
@@ -197,6 +197,8 @@ function fx_migrate(PDO $pdo): void
                 cache_write_tokens INT UNSIGNED NOT NULL DEFAULT 0, cost_usd DECIMAL(12,6) NOT NULL DEFAULT 0, pages SMALLINT UNSIGNED NOT NULL DEFAULT 0,
                 rows_count INT UNSIGNED NOT NULL DEFAULT 0, note VARCHAR(160) NOT NULL DEFAULT '',
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY idx_fx_ai_usage_user (user_id, created_at)) $e",
+            // v2: rendimento da conta no resumo do extrato (Nubank), para conferir o saldo final na revisao.
+            "ALTER TABLE fx_imports ADD COLUMN IF NOT EXISTS yield_amount DECIMAL(14,2) NULL AFTER total_out",
         ];
         foreach ($stmts as $sql) {
             $pdo->exec($sql);
