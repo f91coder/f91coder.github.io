@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 const FX_SESSION_COOKIE = 'fx_session';
 const FX_SESSION_TTL = 60 * 86400;
-const FX_SCHEMA_VERSION = 2;
+const FX_SCHEMA_VERSION = 3;
 const FX_ROLES = ['owner' => 3, 'editor' => 2, 'viewer' => 1];
 const FX_ACCOUNT_KINDS = ['checking', 'savings', 'cash', 'investment', 'credit_card', 'wallet', 'other'];
 const FX_TX_KINDS = ['expense', 'income', 'transfer'];
@@ -199,6 +199,20 @@ function fx_migrate(PDO $pdo): void
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY idx_fx_ai_usage_user (user_id, created_at)) $e",
             // v2: rendimento da conta no resumo do extrato (Nubank), para conferir o saldo final na revisao.
             "ALTER TABLE fx_imports ADD COLUMN IF NOT EXISTS yield_amount DECIMAL(14,2) NULL AFTER total_out",
+            // v3: conta principal (de cada pessoa, em cada espaco) e listas de compras do mercado.
+            "ALTER TABLE fx_members ADD COLUMN IF NOT EXISTS main_account_id $ref NULL AFTER role",
+            "CREATE TABLE IF NOT EXISTS fx_shop_lists ($id, space_id $ref NOT NULL, name VARCHAR(80) NOT NULL, store VARCHAR(80) NOT NULL DEFAULT '',
+                status VARCHAR(8) NOT NULL DEFAULT 'open', budget DECIMAL(14,2) NULL, shop_date DATE NULL, paid_amount DECIMAL(14,2) NULL,
+                items_amount DECIMAL(14,2) NULL, account_id $ref NULL, category_id $ref NULL, transaction_id $ref NULL, created_by $ref NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                finished_at DATETIME NULL, PRIMARY KEY (id), KEY idx_fx_shop_lists_space (space_id, status, shop_date),
+                CONSTRAINT fk_fx_shop_lists_space FOREIGN KEY (space_id) REFERENCES fx_spaces (id) ON DELETE CASCADE) $e",
+            "CREATE TABLE IF NOT EXISTS fx_shop_items ($id, list_id $ref NOT NULL, space_id $ref NOT NULL, name VARCHAR(80) NOT NULL, name_key VARCHAR(80) NOT NULL,
+                section VARCHAR(16) NOT NULL DEFAULT 'outros', qty DECIMAL(10,3) NOT NULL DEFAULT 1, unit VARCHAR(4) NOT NULL DEFAULT 'un', price DECIMAL(12,2) NULL,
+                checked TINYINT(1) NOT NULL DEFAULT 0, sort INT NOT NULL DEFAULT 0, note VARCHAR(120) NOT NULL DEFAULT '',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY idx_fx_shop_items_list (list_id, sort),
+                KEY idx_fx_shop_items_key (space_id, name_key),
+                CONSTRAINT fk_fx_shop_items_list FOREIGN KEY (list_id) REFERENCES fx_shop_lists (id) ON DELETE CASCADE) $e",
         ];
         foreach ($stmts as $sql) {
             $pdo->exec($sql);

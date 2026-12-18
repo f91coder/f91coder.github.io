@@ -607,6 +607,15 @@ function fx_action_export(PDO $pdo): never
     }
     $rec = $pdo->prepare('SELECT * FROM fx_recurring WHERE space_id = :s ORDER BY id');
     $rec->execute(['s' => $s]);
+    $shop = $pdo->prepare('SELECT * FROM fx_shop_lists WHERE space_id = :s ORDER BY id');
+    $shop->execute(['s' => $s]);
+    $shopLists = $shop->fetchAll();
+    $shopItems = [];
+    $si = $pdo->prepare('SELECT * FROM fx_shop_items WHERE space_id = :s ORDER BY list_id, sort, id');
+    $si->execute(['s' => $s]);
+    foreach ($si->fetchAll() as $i) {
+        $shopItems[(int) $i['list_id']][] = fx_shop_item_payload($i);
+    }
     $backup = [
         'format' => 'fluxo-backup', 'version' => 1, 'exported_at' => gmdate('c'), 'space' => ['name' => $spaceInfo['name'], 'currency' => $spaceInfo['currency']],
         'accounts' => array_map(static fn(array $a): array => [
@@ -618,6 +627,7 @@ function fx_action_export(PDO $pdo): never
         'categories' => array_map(static fn(array $c): array => ['id' => (int) $c['id'], 'name' => $c['name'], 'kind' => $c['kind'], 'icon' => $c['icon'], 'color' => $c['color'], 'archived' => (bool) $c['archived']], $categories),
         'transactions' => array_map('fx_tx_payload', $txs->fetchAll()),
         'recurring' => array_map('fx_recurring_payload', $rec->fetchAll()),
+        'shopping' => array_map(static fn(array $l): array => fx_shop_list_payload($l, ['items' => $shopItems[(int) $l['id']] ?? []]), $shopLists),
     ];
     header('Content-Type: application/json; charset=utf-8');
     header('Content-Disposition: attachment; filename="fluxo91-' . $slug . '-' . $stamp . '.json"');
@@ -765,10 +775,60 @@ function fx_action_restore_backup(PDO $pdo): array
             }
             $pdo->prepare('UPDATE fx_recurring SET next_date = :d WHERE id = :id')->execute(['d' => max($start, (string) ($rr['next_date'] ?? $start)), 'id' => $ruleId]);
         }
+        fx_restore_shopping($pdo, $s, (int) $user['id'], (array) ($data['shopping'] ?? []), $accMap, $catMap);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
         throw $e;
     }
     return ['ok' => true, 'created' => $created, 'skipped' => $skipped];
+}
+
+/**
+ * Listas de compras do backup: recria as que ainda nao existem (mesmo nome, situacao e data). As finalizadas voltam
+ * sem o vinculo com o lancamento (ele ja veio, ou nao, junto com os lancamentos do backup).
+ */
+function fx_restore_shopping(PDO $pdo, int $s, int $userId, array $lists, array $accMap, array $catMap): void
+{
+    $same = $pdo->prepare('SELECT COUNT(*) FROM fx_shop_lists WHERE space_id = :s AND name = :n AND status = :st AND shop_date <=> :d');
+    $insList = $pdo->prepare(
+        'INSERT INTO fx_shop_lists (space_id, name, store, status, budget, shop_date, paid_amount, items_amount, account_id, category_id, created_by, finished_at)
+         VALUES (:s, :n, :store, :st, :b, :d, :p, :ia, :a, :c, :u, :f)'
+    );
+    $insItem = $pdo->prepare(
+        'INSERT INTO fx_shop_items (list_id, space_id, name, name_key, section, qty, unit, price, checked, sort, note)
+         VALUES (:l, :s, :n, :k, :sec, :q, :un, :p, :ch, :so, :no)'
+    );
+    foreach (array_slice($lists, 0, 2000) as $l) {
+        $name = fx_str($l['name'] ?? '', 80);
+        $status = ($l['status'] ?? '') === 'done' ? 'done' : 'open';
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($l['date'] ?? '')) ? (string) $l['date'] : null;
+        if ($name === '' || ($status === 'done' && $date === null)) {
+            continue;
+        }
+        $same->execute(['s' => $s, 'n' => $name, 'st' => $status, 'd' => $date]);
+        if ((int) $same->fetchColumn() > 0) {
+            continue;
+        }
+        $money = static fn(mixed $v): ?string => fx_int($v) !== null && fx_int($v) >= 0 ? fx_dec((int) fx_int($v)) : null;
+        $insList->execute([
+            's' => $s, 'n' => $name, 'store' => fx_str($l['store'] ?? '', 80), 'st' => $status, 'b' => $money($l['budget'] ?? null), 'd' => $date,
+            'p' => $money($l['paid'] ?? null), 'ia' => $money($l['items_amount'] ?? null), 'a' => $accMap[(int) ($l['account_id'] ?? 0)] ?? null,
+            'c' => $catMap[(int) ($l['category_id'] ?? 0)] ?? null, 'u' => $userId, 'f' => $status === 'done' ? $date . ' 12:00:00' : null,
+        ]);
+        $listId = (int) $pdo->lastInsertId();
+        foreach (array_slice((array) ($l['items'] ?? []), 0, FX_SHOP_MAX_ITEMS) as $n => $i) {
+            $iname = fx_str($i['name'] ?? '', 80);
+            if ($iname === '') {
+                continue;
+            }
+            $qty = is_numeric($i['qty'] ?? null) && (float) $i['qty'] > 0 && (float) $i['qty'] <= 99999 ? round((float) $i['qty'], 3) : 1;
+            $insItem->execute([
+                'l' => $listId, 's' => $s, 'n' => $iname, 'k' => mb_substr(fx_norm($iname), 0, 80) ?: mb_substr(mb_strtolower($iname), 0, 80),
+                'sec' => in_array($i['section'] ?? '', FX_SHOP_SECTIONS, true) ? $i['section'] : 'outros', 'q' => $qty,
+                'un' => in_array($i['unit'] ?? '', FX_SHOP_UNITS, true) ? $i['unit'] : 'un', 'p' => $money($i['price'] ?? null),
+                'ch' => fx_bool($i['checked'] ?? false) ? 1 : 0, 'so' => (int) (fx_int($i['sort'] ?? null) ?? $n), 'no' => fx_str($i['note'] ?? '', 120),
+            ]);
+        }
+    }
 }

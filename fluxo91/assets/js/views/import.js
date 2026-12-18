@@ -1,7 +1,7 @@
 // Importar extrato: PDF (Nubank exato; outros bancos por IA), OFX, CSV e backup do Fluxo91. Revisao com duplicados antes de gravar.
 import {
   BASE, state, api, h, ic, raw, $, money, shortDate, toast, toastError, errorText, emptyState, skeletonRows, loadSpace, emit,
-  openSheet, openMenu, confirmDialog, canEdit, accById, busy, store, KIND_ACCOUNT, ApiError,
+  openSheet, openMenu, confirmDialog, canEdit, accById, busy, store, KIND_ACCOUNT, ApiError, mainAccount,
 } from '../core.js';
 import { readPdf, pageText, lineText, textAmount } from '../parsers/pdftext.js';
 import { isNubankStatement, parseNubank } from '../parsers/nubank.js';
@@ -52,7 +52,7 @@ export async function render(page, ctx) {
 
 function renderStart(page, { query, navigate }) {
   const accounts = state.accounts.filter((a) => !a.archived);
-  const pre = +query.get('conta') || +store.get('fx_import_acc') || 0;
+  const pre = +query.get('conta') || +store.get('fx_import_acc') || mainAccount()?.id || 0;
   const selectedId = accounts.some((a) => a.id === pre) ? pre : accounts.find((a) => a.kind !== 'credit_card')?.id || accounts[0]?.id;
 
   page.innerHTML = String(h`<div class="page-head"><div><h2>Importar extrato</h2><p>PDF, OFX ou CSV de qualquer banco. Você revisa tudo antes de salvar.</p></div></div>

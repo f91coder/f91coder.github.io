@@ -45,7 +45,7 @@ export async function openPayInvoice(accountId, month, { onPaid } = {}) {
   const remaining = remainingOf(inv);
   const sources = state.accounts.filter((a) => a.kind !== 'credit_card' && !a.archived);
   if (!sources.length) { toast('Cadastre a conta de onde sai o pagamento.', { action: { label: 'Cadastrar', fn: () => window.fxNavigate('contas?nova=1') } }); return; }
-  const from = sources.find((a) => a.id === card.pay_account_id) || sources[0];
+  const from = sources.find((a) => a.id === card.pay_account_id) || sources.find((a) => a.id === state.space?.main_account_id) || sources[0];
   const s = openSheet({
     title: `Pagar fatura de ${monthLabel(month)}`,
     body: h`<div class="stack">

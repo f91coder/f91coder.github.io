@@ -106,7 +106,6 @@ const ERRORS = {
   not_found: 'Não encontramos esse item. Ele pode ter sido excluído.',
   invalid_text: 'Não encontramos texto neste arquivo.',
   not_a_card: 'Essa conta não é um cartão de crédito.',
-  invalid_backup: 'Este arquivo não é um backup do Fluxo91.',
   rate_limited: 'Muitas tentativas seguidas. Espere um pouco e tente de novo.',
   payload_too_large: 'O arquivo é grande demais para enviar.',
   ai_error: 'A leitura por IA falhou. Tente de novo em instantes.',
@@ -118,6 +117,11 @@ const ERRORS = {
   telegram_webhook_failed: 'O Telegram não aceitou o endereço do webhook.',
   bad_origin: 'Abra o Fluxo91 pelo endereço oficial e tente de novo.',
   invalid_month: 'Mês inválido.',
+  list_not_found: 'Essa lista de compras não existe mais.',
+  item_not_found: 'Esse item não existe mais.',
+  list_done: 'Esta compra já foi finalizada. Reabra a lista para alterar.',
+  invalid_qty: 'Informe uma quantidade válida.',
+  too_many_items: 'A lista chegou ao limite de itens.',
 };
 export const errorText = (err) => ERRORS[err?.code] || 'Algo deu errado. Tente de novo em instantes.';
 
@@ -134,6 +138,22 @@ export const catById = (id) => state.categories.find((c) => c.id === id);
 export const memberById = (id) => state.members.find((m) => m.id === id);
 export const canEdit = () => state.space && state.space.role !== 'viewer';
 export const activeAccounts = () => state.accounts.filter((a) => !a.archived);
+/** Conta principal de quem esta usando (opcional; cada pessoa do espaco escolhe a sua). */
+export const mainAccount = () => {
+  const a = accById(state.space?.main_account_id);
+  return a && !a.archived && a.kind !== 'credit_card' ? a : null;
+};
+/** Conta sugerida nos formularios: a principal; senao a primeira que nao e cartao. */
+export const defaultAccountId = () => {
+  const list = activeAccounts();
+  return (mainAccount() || list.find((a) => a.kind !== 'credit_card') || list[0] || state.accounts[0])?.id ?? null;
+};
+export async function setMainAccount(id) {
+  const r = await api('setMainAccount', { account_id: id || null });
+  state.space.main_account_id = r.main_account_id;
+  emit('space');
+  return r;
+}
 
 // ── Formatacao ──
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

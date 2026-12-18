@@ -2,7 +2,7 @@
 import {
   BASE, state, api, h, ic, raw, $, $$, onChange, money, moneyHtml, monthLabel, addMonths, dayLabel, toast, toastError, emptyState,
   skeletonRows, loadSpace, emit, openSheet, openMenu, confirmDialog, canEdit, accById, memberById, tint, busy, centsToInput, parseMoney,
-  KIND_ACCOUNT, ACCOUNT_ICON, initials,
+  KIND_ACCOUNT, ACCOUNT_ICON, initials, setMainAccount,
 } from '../core.js';
 import { openTxForm, txRow } from './txform.js';
 import { colorField, bindColorField, ccStyle } from '../color.js';
@@ -19,6 +19,7 @@ export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
   const editing = !!account;
   const a = account || { kind: kind || 'checking', institution: '', color: '#2B2B2B', initial: 0, in_total: true, owner_user_id: state.me.user.id, closing_day: 3, due_day: 10 };
   const others = state.accounts.filter((x) => x.kind !== 'credit_card' && x.id !== a.id && !x.archived);
+  const isMain = !!a.id && a.id === state.space?.main_account_id;
   const s = openSheet({
     title: editing ? 'Editar conta' : a.kind === 'credit_card' ? 'Novo cartão' : 'Nova conta',
     body: h`<div class="stack">
@@ -33,6 +34,7 @@ export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
         <div class="field"><label>${editing ? 'Saldo inicial' : 'Saldo atual'}</label><input class="input num" data-k="initial" inputmode="decimal" value="${centsToInput(a.initial || 0)}">
           <span class="hint">${editing ? 'Valor antes dos lançamentos registrados. Para acertar o saldo de hoje, use “Ajustar saldo”.' : 'Quanto tem nesta conta hoje. Os lançamentos que você registrar a partir de agora mudam esse valor.'}</span></div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><span><b style="font-weight:550">Somar no saldo total</b><br><small class="faint">Desligue para reservas que você não quer ver no total.</small></span><label class="switch"><input type="checkbox" data-k="in_total" ${a.in_total ? 'checked' : ''}><span></span></label></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><span><b style="font-weight:550">Conta principal</b><br><small class="faint">Vem marcada nos lançamentos, nas compras do mercado e nas importações. Opcional e só para você.</small></span><label class="switch"><input type="checkbox" data-k="main" ${isMain ? 'checked' : ''}><span></span></label></div>
       </div>
       <div data-card class="stack">
         <div class="grid-2">
@@ -100,6 +102,10 @@ export function openAccountForm(account = null, { kind = null, onSaved } = {}) {
     };
     try {
       const r = await api('saveAccount', payload);
+      const wantMain = kind !== 'credit_card' && val('main').checked;
+      if (wantMain !== isMain || (wantMain && state.space.main_account_id !== r.id)) {
+        try { await setMainAccount(wantMain ? r.id : null); } catch (err) { toastError(err); }
+      }
       s.close();
       await loadSpace();
       emit('data');
@@ -137,7 +143,8 @@ export async function render(page, { params, query, navigate }) {
   const off = onChange((what) => { if (what === 'space' || what === 'data') paint(); });
 
   function paint() {
-    const active = state.accounts.filter((a) => !a.archived);
+    const mainId = state.space?.main_account_id;
+    const active = state.accounts.filter((a) => !a.archived).sort((x, y) => (y.id === mainId) - (x.id === mainId));
     const groups = [
       ['Contas', active.filter((a) => !['investment', 'credit_card'].includes(a.kind))],
       ['Investimentos', active.filter((a) => a.kind === 'investment')],
@@ -157,7 +164,7 @@ export async function render(page, { params, query, navigate }) {
       const kindText = isCard ? (a.credit_limit ? `Limite ${money(a.credit_limit)}` : 'Cartão de crédito') : `${KIND_ACCOUNT[a.kind]}${bank && bank !== a.name ? ` · ${bank}` : ''}`;
       const extras = [state.members.length > 1 && a.owner_user_id ? memberById(a.owner_user_id)?.name?.split(' ')[0] : null, !isCard && !a.in_total ? 'fora do total' : null].filter(Boolean);
       return h`<a class="card acct-card uc" style="--c:${a.color}" href="${BASE}/app/${isCard ? 'cartoes' : 'contas'}/${a.id}" data-link>
-        <div class="top">${accountTile(a)}<div class="meta"><span class="name">${a.name}</span><span class="kind">${[kindText, ...extras].join(' · ')}</span></div></div>
+        <div class="top">${accountTile(a)}<div class="meta"><span class="name">${a.name}${a.id === mainId ? h` <span class="badge accent main-badge" title="Conta principal">${ic('star', 'i-xs')}Principal</span>` : ''}</span><span class="kind">${[kindText, ...extras].join(' · ')}</span></div></div>
         <div class="bal money num ${!isCard && a.balance < 0 ? 'neg' : ''}">${money(isCard ? openOf(a) : a.balance)}${isCard ? h`<small>fatura atual</small>` : a.balance_all !== a.balance ? h`<small>com previstos: ${money(a.balance_all)}</small>` : ''}</div>
         ${pct !== null
           ? h`<div class="foot"><span class="bar ${isCard && pct > 85 ? 'hot' : ''}"><i style="width:${Math.max(2, pct)}%"></i></span><span>${isCard ? `${pct}% do limite` : `${pct}% do total`}</span></div>`
@@ -204,7 +211,7 @@ async function renderDetail(page, id, navigate) {
     if (!acc) { navigate('contas', { replace: true }); return; }
     $('[data-name]', page).textContent = acc.name;
     $('[data-tile]', page).innerHTML = String(h`<span class="tile tinted tile-lg" style="--c:${acc.color}">${ic(ACCOUNT_ICON[acc.kind] || 'wallet')}</span>`);
-    $('[data-kind]', page).textContent = KIND_ACCOUNT[acc.kind] + (acc.archived ? ' · arquivada' : '');
+    $('[data-kind]', page).textContent = KIND_ACCOUNT[acc.kind] + (acc.id === state.space?.main_account_id ? ' · conta principal' : '') + (acc.archived ? ' · arquivada' : '');
     $('[data-cur]', page).textContent = monthLabel(month);
     try {
       const r = await api('transactions', undefined, { account_id: id, month, limit: 1000 });
@@ -237,6 +244,10 @@ async function renderDetail(page, id, navigate) {
       { label: 'Editar conta', icon: 'pencil', onClick: () => openAccountForm(acc) },
       { label: 'Ajustar saldo', icon: 'refresh-cw', onClick: () => adjustBalance(acc) },
       { label: 'Transferir', icon: 'arrow-left-right', onClick: () => openTxForm({ kind: 'transfer', accountId: id }) },
+      ...(acc.archived ? [] : [{ label: acc.id === state.space?.main_account_id ? 'Deixar de ser a principal' : 'Definir como principal', icon: 'star', onClick: async () => {
+        const on = acc.id !== state.space?.main_account_id;
+        try { await setMainAccount(on ? id : null); load(); toast(on ? `${acc.name} agora é a sua conta principal` : 'Sem conta principal'); } catch (err) { toastError(err); }
+      } }]),
       'sep',
       { label: acc.archived ? 'Desarquivar' : 'Arquivar', icon: 'inbox', onClick: async () => { await api('archiveAccount', { id, archived: !acc.archived }); await loadSpace(); emit('data'); toast(acc.archived ? 'Conta reativada' : 'Conta arquivada'); } },
       { label: 'Excluir conta', icon: 'trash-2', danger: true, onClick: async () => {

@@ -1,7 +1,7 @@
 // Agenda: vencimentos (previstos, faturas) e contas fixas com lembretes.
 import {
   state, api, h, ic, raw, $, $$, onChange, money, moneyHtml, monthLabel, shortDate, dueLabel, addDays, toast, toastError, emptyState,
-  skeletonRows, loadSpace, emit, openSheet, confirmDialog, canEdit, accById, catById, busy, centsToInput, tint, activeAccounts,
+  skeletonRows, loadSpace, emit, openSheet, confirmDialog, canEdit, accById, catById, busy, centsToInput, tint, activeAccounts, mainAccount,
 } from '../core.js';
 import { openTxForm } from './txform.js';
 import { openPayInvoice } from './cards.js';
@@ -45,7 +45,7 @@ export function openRecurringForm(rule = null, { onSaved } = {}) {
   const editing = !!rule;
   const f = {
     kind: rule?.kind || 'expense', amount: rule?.amount || 0, description: rule?.description || '',
-    account_id: rule?.account_id || (accounts.find((a) => a.kind !== 'credit_card') || accounts[0]).id, to_account_id: rule?.to_account_id || null,
+    account_id: rule?.account_id || (accounts.find((a) => a.id === mainAccount()?.id) || accounts.find((a) => a.kind !== 'credit_card') || accounts[0]).id, to_account_id: rule?.to_account_id || null,
     category_id: rule?.category_id ?? null, freq: rule?.freq || 'monthly', start_date: rule ? nextDue(rule) : state.today, end_date: rule?.end_date || '',
     remind_days: rule ? rule.remind_days : null,
   };

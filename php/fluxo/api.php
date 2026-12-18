@@ -13,6 +13,8 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/spaces.php';
 require_once __DIR__ . '/finance.php';
 require_once __DIR__ . '/imports.php';
+require_once __DIR__ . '/shopping.php';
+require_once __DIR__ . '/analytics.php';
 require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/admin.php';
 require_once __DIR__ . '/ai.php';
@@ -53,6 +55,7 @@ const FX_ROUTES = [
     'archiveAccount' => ['POST', 'fx_action_archive_account'],
     'deleteAccountFin' => ['POST', 'fx_action_delete_account_fin'],
     'reorderAccounts' => ['POST', 'fx_action_reorder_accounts'],
+    'setMainAccount' => ['POST', 'fx_action_set_main_account'],
     'saveCategory' => ['POST', 'fx_action_save_category'],
     'deleteCategory' => ['POST', 'fx_action_delete_category'],
     'transactions' => ['GET', 'fx_action_list_transactions'],
@@ -66,6 +69,19 @@ const FX_ROUTES = [
     'recurring' => ['GET', 'fx_action_list_recurring'],
     'saveRecurring' => ['POST', 'fx_action_save_recurring'],
     'deleteRecurring' => ['POST', 'fx_action_delete_recurring'],
+    'analytics' => ['GET', 'fx_action_analytics'],
+
+    'shopLists' => ['GET', 'fx_action_shop_lists'],
+    'shopList' => ['GET', 'fx_action_shop_list'],
+    'shopSaveList' => ['POST', 'fx_action_shop_save_list'],
+    'shopSaveItem' => ['POST', 'fx_action_shop_save_item'],
+    'shopDeleteItem' => ['POST', 'fx_action_shop_delete_item'],
+    'shopCheckAll' => ['POST', 'fx_action_shop_check_all'],
+    'shopFinish' => ['POST', 'fx_action_shop_finish'],
+    'shopReopen' => ['POST', 'fx_action_shop_reopen'],
+    'shopDeleteList' => ['POST', 'fx_action_shop_delete_list'],
+    'shopSuggest' => ['GET', 'fx_action_shop_suggest'],
+    'shopStats' => ['GET', 'fx_action_shop_stats'],
 
     'importAi' => ['POST', 'fx_action_import_ai'],
     'importPrepare' => ['POST', 'fx_action_import_prepare'],

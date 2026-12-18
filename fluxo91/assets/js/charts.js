@@ -170,3 +170,107 @@ export function attachTips(host) {
   host.addEventListener('pointerdown', show);
   host.addEventListener('pointerleave', () => { tip.style.opacity = '0'; });
 }
+
+/**
+ * Colunas por periodo (dia/semana/mes/ano), uma ou duas series, com a marca do periodo de comparacao (traco fino).
+ * items: { label, values: {key: centavos}, prev?: {key: centavos}, tip, current?, dim? }; series: [{ key, color }].
+ */
+export function columns(items, { height = 210, series = [{ key: 'v', color: 'var(--text)' }], label = 'Valores por período' } = {}) {
+  if (!items.length) return raw('');
+  const max = Math.max(1, ...items.flatMap((it) => series.flatMap((s) => [it.values[s.key] || 0, it.prev?.[s.key] || 0])));
+  const ticks = niceTicks(0, max, 3).filter((v) => v >= 0);
+  const top = ticks[ticks.length - 1] || max;
+  const pct = (v) => Math.min(100, (v / top) * 100).toFixed(2);
+  const every = Math.max(1, Math.ceil(items.length / 10));
+  const density = items.length > 60 ? 'dense' : items.length > 24 ? 'mid' : '';
+  return h`<div class="cc ${density}" style="height:${height}px" role="img" aria-label="${label}">
+    <div class="bc-grid" aria-hidden="true">${ticks.map((v) => h`<span style="bottom:${pct(v)}%"><em>${v ? axisMoney(v) : ''}</em></span>`)}</div>
+    <div class="cc-cols">${items.map((it, i) => h`<div class="cc-col ${it.current ? 'cur' : ''} ${it.dim ? 'dim' : ''}" data-tip="${it.tip}" data-col="${i}">
+      <div class="cc-bars">${series.map((s) => {
+        const v = it.values[s.key] || 0;
+        const p = it.prev ? it.prev[s.key] : null;
+        return h`<span class="cc-bar"><i style="height:${v > 0 ? `max(2px, ${pct(v)}%)` : '0'};background:${s.color}"></i>${p !== null && p !== undefined ? h`<b class="cc-ghost" style="bottom:${pct(p)}%"></b>` : ''}</span>`;
+      })}</div>
+      ${i % every === 0 || items.length <= 12 ? h`<span class="cc-label">${it.label}</span>` : ''}</div>`)}</div>
+  </div>`;
+}
+
+/**
+ * Varias linhas no mesmo eixo (ex.: acumulado do periodo x periodo de comparacao). Valores null interrompem a linha.
+ * series: [{ name, color, values: [centavos|null], dashed? }]; labels: rotulos do eixo X; tips: texto da dica por indice.
+ */
+export function multiLine(series, { height = 220, labels = [], tips = [], label = 'Linhas', zero = true } = {}) {
+  const n = Math.max(0, ...series.map((s) => s.values.length));
+  const all = series.flatMap((s) => s.values.filter((v) => v !== null && v !== undefined));
+  if (!n || !all.length) return raw('');
+  const W = 1000; const H = height; const top = 14; const bottom = 26;
+  const ticks = zero ? niceTicks(Math.min(0, ...all), Math.max(1, ...all), 3) : niceTicks(Math.min(...all), Math.max(...all), 3);
+  const lo = ticks[0]; const hi = ticks[ticks.length - 1];
+  const X = (i) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
+  const Y = (v) => top + (H - top - bottom) * (1 - (v - lo) / (hi - lo || 1));
+  const f = (v) => v.toFixed(2);
+  const paths = series.map((s) => {
+    const runs = []; let run = [];
+    s.values.forEach((v, i) => { if (v === null || v === undefined) { if (run.length) runs.push(run); run = []; } else run.push([X(i), Y(v)]); });
+    if (run.length) runs.push(run);
+    const d = runs.map((pts) => (pts.length === 1 ? `M${f(pts[0][0])},${f(pts[0][1])} l0.1,0` : `M${f(pts[0][0])},${f(pts[0][1])} ${monotoneSegments(pts).join(' ')}`)).join(' ');
+    return h`<path class="ml-line ${s.dashed ? 'dashed' : ''}" d="${d}" style="stroke:${s.color}" vector-effect="non-scaling-stroke"/>`;
+  });
+  const xIdx = n <= 1 ? [0] : [...new Set([0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round((3 * (n - 1)) / 4), n - 1])];
+  const data = JSON.stringify({
+    x: Array.from({ length: n }, (_, i) => +(X(i) / W * 100).toFixed(3)),
+    y: series.map((s) => Array.from({ length: n }, (_, i) => (s.values[i] === null || s.values[i] === undefined ? null : +(Y(s.values[i]) / H * 100).toFixed(3)))),
+    c: series.map((s) => s.color), t: tips,
+  });
+  const yLabels = ticks.map((v) => axisMoney(v));
+  const widest = yLabels.reduce((a, b) => (b.length > a.length ? b : a), '');
+  return h`<div class="lc ml" style="height:${H}px" data-multi="${data}" role="img" aria-label="${label}">
+    <div class="lc-y" aria-hidden="true"><i class="lc-sizer">${widest}</i>${ticks.map((v, i) => h`<span style="top:${(Y(v) / H * 100).toFixed(2)}%">${yLabels[i]}</span>`)}</div>
+    <div class="lc-plot">
+    <svg class="lc-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      ${ticks.map((v) => h`<line class="lc-grid ${v === 0 ? 'zero' : ''}" x1="0" x2="${W}" y1="${f(Y(v))}" y2="${f(Y(v))}" vector-effect="non-scaling-stroke"/>`)}
+      ${paths}
+    </svg>
+    <div class="lc-x" aria-hidden="true">${xIdx.map((i) => h`<span style="left:${(X(i) / W * 100).toFixed(2)}%">${labels[i] ?? ''}</span>`)}</div>
+    <span class="lc-cursor" aria-hidden="true"><i class="lc-vline"></i>${series.map((s, k) => h`<i class="lc-dot" data-k="${k}" style="box-shadow:0 0 0 2.5px ${s.color}"></i>`)}</span>
+    </div>
+  </div>`;
+}
+
+/** Leitura do grafico de varias linhas: linha vertical, um ponto por serie e a dica do indice. */
+export function attachMultiLine(host) {
+  const lc = host.querySelector('.lc.ml');
+  if (!lc) return;
+  let d;
+  try { d = JSON.parse(lc.dataset.multi || '{}'); } catch { return; }
+  if (!d.x?.length) return;
+  let tip = host.querySelector('.chart-tip');
+  if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; host.append(tip); }
+  const cursor = lc.querySelector('.lc-cursor');
+  const plot = lc.querySelector('.lc-plot');
+  const dots = [...cursor.querySelectorAll('.lc-dot')];
+  const show = (e) => {
+    const box = plot.getBoundingClientRect();
+    const point = e.touches ? e.touches[0] : e;
+    const frac = Math.min(1, Math.max(0, (point.clientX - box.left) / box.width));
+    const i = Math.round(frac * (d.x.length - 1));
+    cursor.style.left = `${d.x[i]}%`;
+    let minY = 100;
+    dots.forEach((dot, k) => {
+      const y = d.y[k]?.[i];
+      dot.style.display = y === null || y === undefined ? 'none' : '';
+      if (y !== null && y !== undefined) { dot.style.top = `${y}%`; minY = Math.min(minY, y); }
+    });
+    cursor.classList.add('on');
+    tip.textContent = d.t?.[i] || '';
+    const hostBox = host.getBoundingClientRect();
+    const x = box.left - hostBox.left + (d.x[i] / 100) * box.width;
+    tip.style.left = `${Math.min(hostBox.width - 90, Math.max(90, x))}px`;
+    tip.style.top = `${box.top - hostBox.top + (minY / 100) * box.height - 10}px`;
+    tip.style.opacity = tip.textContent ? '1' : '0';
+  };
+  const hide = () => { cursor.classList.remove('on'); tip.style.opacity = '0'; };
+  lc.addEventListener('pointermove', show);
+  lc.addEventListener('pointerdown', show);
+  lc.addEventListener('pointerleave', hide);
+}

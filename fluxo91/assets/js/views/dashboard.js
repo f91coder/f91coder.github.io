@@ -30,6 +30,7 @@ export async function render(page) {
     if (!accounts.length) { dash.innerHTML = String(onboarding()); return; }
 
     const cash = accounts.filter((a) => a.kind !== 'credit_card' && a.in_total);
+    const main = accounts.find((a) => a.id === state.space.main_account_id && a.kind !== 'credit_card');
     const total = cash.reduce((s, a) => s + a.balance, 0);
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
     const byDay = Object.fromEntries(d.daily.map((x) => [x.date, x]));
@@ -74,7 +75,8 @@ export async function render(page) {
     dash.innerHTML = String(h`
       <section class="card span-12 hero-balance">
         <div class="total"><div class="kpi-label">${ic('wallet', 'i-sm')}Saldo em contas</div><div class="kpi">${moneyHtml(total)}</div>
-          <div class="faint" style="font-size:13px;margin-top:4px">Previsto para ${new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate()}/${month.slice(5)}: ${moneyHtml(projected)}</div></div>
+          <div class="faint" style="font-size:13px;margin-top:4px">Previsto para ${new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate()}/${month.slice(5)}: ${moneyHtml(projected)}</div>
+          ${main ? h`<a class="main-line uc" style="--c:${main.color}" href="${BASE}/app/contas/${main.id}" data-link title="Conta principal">${ic('star', 'i-xs')}<span class="ellipsis">${main.name}</span><b class="money num ${main.balance < 0 ? 'neg' : ''}">${money(main.balance)}</b></a>` : ''}</div>
         <div class="stat"><div class="kpi-label">Receitas</div><div class="kpi kpi-sm pos">${moneyHtml(d.totals.income)}</div>
           ${d.totals.income_pending ? h`<small class="faint">${moneyHtml(d.totals.income_pending)} a receber</small>` : raw('<small class="faint">no mês</small>')}</div>
         <div class="stat"><div class="kpi-label">Despesas</div><div class="kpi kpi-sm">${moneyHtml(d.totals.expense)}</div>
@@ -105,7 +107,7 @@ export async function render(page) {
         <div class="list" style="padding:6px 0 8px" data-recent>${d.recent.length ? d.recent.map((t) => txRow(t, { showDate: true })) : emptyState({ icon: 'list-ordered', title: 'Sem lançamentos ainda', text: 'Adicione o primeiro ou importe um extrato.' })}</div>
       </section>
 
-      <section class="card span-5 card-fill"><div class="card-head"><h3>Entradas e saídas</h3><span class="faint" style="font-size:12.5px">${monthsBars.length} meses</span></div>
+      <section class="card span-5 card-fill"><div class="card-head"><h3>Entradas e saídas</h3><a class="link" href="${BASE}/app/analises" data-link>Análises ${ic('chevron-right', 'i-sm')}</a></div>
         <div class="chart-host grow" data-bars style="padding-top:16px">${bars(monthsBars, { fill: true })}</div>
         <div class="chart-legend"><span><i style="background:var(--pos)"></i>Entradas</span><span><i style="background:var(--text)"></i>Saídas</span></div>
       </section>`);

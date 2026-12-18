@@ -10,6 +10,9 @@ if (store.get('fx_privacy') === '1') { state.privacy = true; document.body.class
 const ROUTES = [
   { path: '', view: 'dashboard', title: 'Início' },
   { path: 'lancamentos', view: 'transactions', title: 'Lançamentos' },
+  { path: 'analises', view: 'analytics', title: 'Análises' },
+  { path: 'mercado', view: 'shopping', title: 'Mercado' },
+  { path: 'mercado/:id', view: 'shopping', title: 'Lista de compras' },
   { path: 'contas', view: 'accounts', title: 'Contas' },
   { path: 'contas/:id', view: 'accounts', title: 'Conta' },
   { path: 'cartoes', view: 'cards', title: 'Cartões' },
@@ -27,7 +30,7 @@ const VIEWS = {
   dashboard: () => import('./views/dashboard.js'), transactions: () => import('./views/transactions.js'), accounts: () => import('./views/accounts.js'),
   cards: () => import('./views/cards.js'), agenda: () => import('./views/agenda.js'), import: () => import('./views/import.js'),
   sharing: () => import('./views/sharing.js'), categories: () => import('./views/settings.js'), settings: () => import('./views/settings.js'),
-  admin: () => import('./views/admin.js'),
+  admin: () => import('./views/admin.js'), analytics: () => import('./views/analytics.js'), shopping: () => import('./views/shopping.js'),
 };
 
 function match(path, pattern) {
@@ -65,9 +68,11 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-reload]'
 const NAV = [
   { path: '', label: 'Início', icon: 'house' },
   { path: 'lancamentos', label: 'Lançamentos', icon: 'list-ordered' },
+  { path: 'analises', label: 'Análises', icon: 'chart-column' },
   { path: 'contas', label: 'Contas', icon: 'wallet' },
   { path: 'cartoes', label: 'Cartões', icon: 'credit-card' },
   { path: 'agenda', label: 'Agenda', icon: 'calendar-clock' },
+  { path: 'mercado', label: 'Mercado', icon: 'shopping-cart' },
   { path: 'importar', label: 'Importar extrato', icon: 'file-up' },
 ];
 const NAV2 = [
@@ -179,7 +184,7 @@ async function logout() {
 }
 
 function moreSheet() {
-  const items = [...NAV.slice(3), ...NAV2, ...(state.me.user.is_admin ? [{ path: 'admin', label: 'Administração', icon: 'shield' }] : [])];
+  const items = [...NAV.filter((n) => !['', 'lancamentos', 'contas'].includes(n.path)), ...NAV2, ...(state.me.user.is_admin ? [{ path: 'admin', label: 'Administração', icon: 'shield' }] : [])];
   const s = openSheet({
     title: 'Mais',
     body: h`<div class="list" style="margin:0 -22px">${items.map((it) => h`<a class="list-row" href="${BASE}/app/${it.path}" data-link data-go><span class="tile" style="background:var(--surface-2)">${ic(it.icon)}</span><span class="body"><span class="title">${it.label}</span></span>${ic('chevron-right', 'i-sm faint')}</a>`)}

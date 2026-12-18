@@ -258,8 +258,14 @@ function fx_action_space_data(PDO $pdo): array
     $members = $pdo->prepare('SELECT u.id, u.name, m.role FROM fx_members m JOIN fx_users u ON u.id = m.user_id WHERE m.space_id = :s ORDER BY m.created_at');
     $members->execute(['s' => $space['id']]);
     $s = $info->fetch();
+    $main = $pdo->prepare('SELECT main_account_id FROM fx_members WHERE space_id = :s AND user_id = :u');
+    $main->execute(['s' => $space['id'], 'u' => $user['id']]);
+    $mainId = $main->fetchColumn();
     return [
-        'space' => ['id' => (int) $s['id'], 'name' => $s['name'], 'currency' => $s['currency'], 'role' => $space['role']],
+        'space' => [
+            'id' => (int) $s['id'], 'name' => $s['name'], 'currency' => $s['currency'], 'role' => $space['role'],
+            'main_account_id' => $mainId ? (int) $mainId : null,
+        ],
         'accounts' => fx_accounts_with_balances($pdo, $space['id']),
         'categories' => fx_categories_list($pdo, $space['id']),
         'members' => array_map(static fn(array $m): array => ['id' => (int) $m['id'], 'name' => $m['name'], 'role' => $m['role']], $members->fetchAll()),
@@ -343,8 +349,27 @@ function fx_action_delete_account_fin(PDO $pdo): array
     $pdo->prepare('DELETE FROM fx_recurring WHERE space_id = :s AND (account_id = :a OR to_account_id = :a2)')
         ->execute(['s' => $space['id'], 'a' => $account['id'], 'a2' => $account['id']]);
     $pdo->prepare('UPDATE fx_accounts SET pay_account_id = NULL WHERE pay_account_id = :a')->execute(['a' => $account['id']]);
+    $pdo->prepare('UPDATE fx_members SET main_account_id = NULL WHERE space_id = :s AND main_account_id = :a')->execute(['s' => $space['id'], 'a' => $account['id']]);
+    $pdo->prepare('UPDATE fx_shop_lists SET account_id = NULL WHERE space_id = :s AND account_id = :a')->execute(['s' => $space['id'], 'a' => $account['id']]);
     $pdo->prepare('DELETE FROM fx_accounts WHERE id = :id')->execute(['id' => $account['id']]);
     return ['ok' => true, 'accounts' => fx_accounts_with_balances($pdo, $space['id'])];
+}
+
+/** Conta principal de quem esta usando (cada pessoa do espaco escolhe a sua; null desmarca). Cartao nao pode ser principal. */
+function fx_action_set_main_account(PDO $pdo): array
+{
+    $user = fx_require_user($pdo);
+    $space = fx_space_access($pdo, $user);
+    $id = fx_int(fx_input()['account_id'] ?? null);
+    if ($id) {
+        $account = fx_account($pdo, $space['id'], $id);
+        if ($account['kind'] === 'credit_card' || $account['archived']) {
+            throw new FxHttpException('invalid_account', 422);
+        }
+    }
+    $pdo->prepare('UPDATE fx_members SET main_account_id = :a WHERE space_id = :s AND user_id = :u')
+        ->execute(['a' => $id ?: null, 's' => $space['id'], 'u' => $user['id']]);
+    return ['ok' => true, 'main_account_id' => $id ?: null];
 }
 
 function fx_action_reorder_accounts(PDO $pdo): array

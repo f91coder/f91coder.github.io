@@ -1,7 +1,7 @@
 // Formulario de lancamento (criar/editar) em sheet: despesa, receita ou transferencia.
 import {
   state, api, h, ic, raw, $, $$, openSheet, toast, toastError, busy, confirmDialog, loadSpace, emit, accById, catById,
-  centsToInput, parseMoney, addDays, addMonths, monthLabel, shortDate, activeAccounts, tint, canEdit, ACCOUNT_ICON, fitAmount,
+  centsToInput, parseMoney, addDays, addMonths, monthLabel, shortDate, activeAccounts, tint, canEdit, ACCOUNT_ICON, fitAmount, mainAccount,
 } from '../core.js';
 
 let suggestionsCache = null;
@@ -35,7 +35,7 @@ export function openTxForm({ tx = null, kind = 'expense', accountId = null, date
     amount: tx?.amount || 0,
     description: tx?.description || '',
     date: tx?.date || date || state.today,
-    account_id: tx?.account_id || accountId || (accounts.find((a) => a.kind !== 'credit_card') || accounts[0]).id,
+    account_id: tx?.account_id || accountId || (accounts.find((a) => a.id === mainAccount()?.id) || accounts.find((a) => a.kind !== 'credit_card') || accounts[0]).id,
     to_account_id: tx?.to_account_id || null,
     category_id: tx?.category_id ?? null,
     status: tx?.status || 'paid',
